@@ -1,0 +1,69 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --brand-red: #E50914;
+    --brand-red-hover: #C7000B;
+    --brand-black: #111111;
+  }
+
+  body {
+    @apply bg-white text-brand-black antialiased font-sans selection:bg-brand-red selection:text-white;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    @apply tracking-tight font-bold text-brand-black;
+  }
+}
+
+/* Custom modern scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #f1f1f1;
+}
+::-webkit-scrollbar-thumb {
+  background: #222;
+  border-radius: 0px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #E50914;
+}
+
+/* Luxury animations */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.shimmer {
+  background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+/* Button pulse on hover */
+.btn-red {
+  @apply bg-brand-red text-white font-semibold px-6 py-3 transition-all duration-200 hover:bg-brand-red-hover active:scale-[0.98] shadow-sm hover:shadow-md text-sm uppercase tracking-wider inline-flex items-center justify-center;
+}
+
+.btn-black {
+  @apply bg-brand-black text-white font-semibold px-6 py-3 transition-all duration-200 hover:bg-black active:scale-[0.98] shadow-sm hover:shadow-md text-sm uppercase tracking-wider inline-flex items-center justify-center;
+}
+
+.btn-outline {
+  @apply border-2 border-brand-black text-brand-black font-semibold px-6 py-3 transition-all duration-200 hover:bg-brand-black hover:text-white active:scale-[0.98] text-sm uppercase tracking-wider inline-flex items-center justify-center;
+}

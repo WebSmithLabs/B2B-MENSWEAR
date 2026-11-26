@@ -1,0 +1,1172 @@
+'use client';
+
+import React, { useState } from 'react';
+import Image from 'next/image';
+import Link from 'next/link';
+import { useStore } from '@/context/StoreContext';
+import { Product, Category, Coupon, Banner, Order } from '@/types';
+import { 
+  BarChart3, 
+  Package, 
+  ShoppingBag, 
+  Users, 
+  Tag, 
+  Image as ImageIcon, 
+  Plus, 
+  Edit2, 
+  Trash2, 
+  Check, 
+  X, 
+  Search, 
+  TrendingUp, 
+  ArrowUpRight, 
+  DollarSign, 
+  Filter, 
+  ShieldAlert, 
+  Eye, 
+  CheckCircle2 
+} from 'lucide-react';
+
+export default function AdminPage() {
+  const { 
+    products, 
+    addProduct, 
+    updateProduct, 
+    deleteProduct, 
+    categories, 
+    addCategory, 
+    updateCategory, 
+    deleteCategory, 
+    orders, 
+    updateOrderStatus, 
+    coupons, 
+    addCoupon, 
+    deleteCoupon, 
+    banners, 
+    updateBanner, 
+    formatPrice,
+    showToast 
+  } = useStore();
+
+  const [activeTab, setActiveTab] = useState<'analytics' | 'products' | 'orders' | 'categories' | 'coupons' | 'banners'>('analytics');
+  
+  // Product Search & Filter
+  const [productSearch, setProductSearch] = useState('');
+  const [productCategoryFilter, setProductCategoryFilter] = useState('all');
+
+  // Product Modal (Add / Edit)
+  const [isProductModalOpen, setIsProductModalOpen] = useState(false);
+  const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const [prodName, setProdName] = useState('');
+  const [prodSlug, setProdSlug] = useState('');
+  const [prodDescription, setProdDescription] = useState('');
+  const [prodFabric, setProdFabric] = useState('');
+  const [prodCategory, setProdCategory] = useState('t-shirts');
+  const [prodPrice, setProdPrice] = useState(1499);
+  const [prodOriginalPrice, setProdOriginalPrice] = useState(2499);
+  const [prodDiscount, setProdDiscount] = useState(40);
+  const [prodStock, setProdStock] = useState(25);
+  const [prodImages, setProdImages] = useState<string>('');
+  const [prodSizes, setProdSizes] = useState<string>('S, M, L, XL');
+  const [prodIsNew, setProdIsNew] = useState(true);
+  const [prodIsBestSeller, setProdIsBestSeller] = useState(false);
+  const [prodIsFeatured, setProdIsFeatured] = useState(true);
+
+  // Category Modal
+  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [newCatName, setNewCatName] = useState('');
+  const [newCatSlug, setNewCatSlug] = useState('');
+  const [newCatDesc, setNewCatDesc] = useState('');
+  const [newCatImage, setNewCatImage] = useState('');
+  const [newCatFeatured, setNewCatFeatured] = useState(true);
+
+  // Coupon Form
+  const [isCouponModalOpen, setIsCouponModalOpen] = useState(false);
+  const [couponCode, setCouponCode] = useState('');
+  const [couponType, setCouponType] = useState<'percentage' | 'fixed'>('percentage');
+  const [couponValue, setCouponValue] = useState(15);
+  const [couponMinSpend, setCouponMinSpend] = useState(999);
+  const [couponDesc, setCouponDesc] = useState('');
+  const [couponExpiry, setCouponExpiry] = useState('2027-12-31');
+
+  // Open Edit Product Modal
+  const handleEditProduct = (p: Product) => {
+    setEditingProductId(p.id);
+    setProdName(p.name);
+    setProdSlug(p.slug);
+    setProdDescription(p.description);
+    setProdFabric(p.fabric);
+    setProdCategory(p.category);
+    setProdPrice(p.price);
+    setProdOriginalPrice(p.originalPrice || 0);
+    setProdDiscount(p.discountPercentage || 0);
+    setProdStock(p.stock);
+    setProdImages(p.images.join(', '));
+    setProdSizes(p.sizes.join(', '));
+    setProdIsNew(p.isNew || false);
+    setProdIsBestSeller(p.isBestSeller || false);
+    setProdIsFeatured(p.isFeatured || false);
+    setIsProductModalOpen(true);
+  };
+
+  const handleOpenNewProduct = () => {
+    setEditingProductId(null);
+    setProdName('');
+    setProdSlug('');
+    setProdDescription('');
+    setProdFabric('100% Cotton');
+    setProdCategory(categories[0]?.slug || 't-shirts');
+    setProdPrice(1499);
+    setProdOriginalPrice(2499);
+    setProdDiscount(40);
+    setProdStock(25);
+    setProdImages('https://images.unsplash.com/photo-1521572267360-ee0c2909d518?auto=format&fit=crop&w=800&q=80');
+    setProdSizes('S, M, L, XL');
+    setProdIsNew(true);
+    setProdIsBestSeller(false);
+    setProdIsFeatured(true);
+    setIsProductModalOpen(true);
+  };
+
+  const handleSaveProduct = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!prodName || !prodCategory || !prodPrice) {
+      showToast('Please fill out required product fields', 'error');
+      return;
+    }
+
+    const imageArray = prodImages.split(',').map((img) => img.trim()).filter(Boolean);
+    const sizeArray = prodSizes.split(',').map((s) => s.trim()).filter(Boolean);
+    const slug = prodSlug.trim() || prodName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+
+    if (editingProductId) {
+      updateProduct(editingProductId, {
+        name: prodName,
+        slug,
+        description: prodDescription,
+        fabric: prodFabric,
+        category: prodCategory,
+        price: Number(prodPrice),
+        originalPrice: Number(prodOriginalPrice),
+        discountPercentage: Number(prodDiscount),
+        stock: Number(prodStock),
+        images: imageArray.length > 0 ? imageArray : ['https://images.unsplash.com/photo-1521572267360-ee0c2909d518?auto=format&fit=crop&w=800&q=80'],
+        sizes: sizeArray.length > 0 ? sizeArray : ['M', 'L'],
+        isNew: prodIsNew,
+        isBestSeller: prodIsBestSeller,
+        isFeatured: prodIsFeatured,
+      });
+    } else {
+      addProduct({
+        name: prodName,
+        slug,
+        description: prodDescription,
+        details: [
+          `${prodFabric} construction`,
+          'Signature bespoke cut',
+          'Reinforced stitching throughout',
+          'Dry clean or gentle cycle',
+        ],
+        fabric: prodFabric,
+        category: prodCategory,
+        price: Number(prodPrice),
+        originalPrice: Number(prodOriginalPrice),
+        discountPercentage: Number(prodDiscount),
+        images: imageArray.length > 0 ? imageArray : ['https://images.unsplash.com/photo-1521572267360-ee0c2909d518?auto=format&fit=crop&w=800&q=80'],
+        sizes: sizeArray.length > 0 ? sizeArray : ['S', 'M', 'L', 'XL'],
+        colors: [
+          { name: 'Onyx Black', hex: '#111111' },
+          { name: 'Pure White', hex: '#FFFFFF' },
+          { name: 'Crimson Red', hex: '#E50914' },
+        ],
+        stock: Number(prodStock),
+        rating: 5.0,
+        reviewCount: 1,
+        isNew: prodIsNew,
+        isBestSeller: prodIsBestSeller,
+        isFeatured: prodIsFeatured,
+      });
+    }
+
+    setIsProductModalOpen(false);
+  };
+
+  const handleSaveCategory = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newCatName || !newCatImage) {
+      showToast('Please fill out category fields', 'error');
+      return;
+    }
+    const slug = newCatSlug || newCatName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    addCategory({
+      name: newCatName,
+      slug,
+      description: newCatDesc || 'Exclusive luxury collection for gentlemen.',
+      image: newCatImage,
+      itemCount: 10,
+      featured: newCatFeatured,
+    });
+    setIsCategoryModalOpen(false);
+    setNewCatName('');
+    setNewCatSlug('');
+    setNewCatDesc('');
+    setNewCatImage('');
+  };
+
+  const handleSaveCoupon = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!couponCode) return;
+    addCoupon({
+      code: couponCode.toUpperCase().trim(),
+      discountType: couponType,
+      discountValue: Number(couponValue),
+      minSpend: Number(couponMinSpend),
+      description: couponDesc || `${couponValue}% OFF for gentlemen clientele`,
+      expiryDate: couponExpiry,
+      isActive: true,
+    });
+    setIsCouponModalOpen(false);
+    setCouponCode('');
+    setCouponDesc('');
+  };
+
+  // Analytics Metrics Calculation
+  const totalSalesRevenue = orders.reduce((acc, o) => acc + (o.paymentStatus === 'paid' ? o.total : 0), 184500);
+  const totalOrdersCount = orders.length + 42;
+  const avgOrderValue = totalOrdersCount > 0 ? Math.round(totalSalesRevenue / totalOrdersCount) : 0;
+  const totalCustomersCount = orders.length + 128;
+
+  // Filtered products list
+  const filteredProductsList = products.filter((p) => {
+    if (productCategoryFilter !== 'all' && p.category !== productCategoryFilter) return false;
+    if (productSearch.trim()) {
+      const q = productSearch.toLowerCase();
+      return p.name.toLowerCase().includes(q) || p.slug.toLowerCase().includes(q) || p.fabric.toLowerCase().includes(q);
+    }
+    return true;
+  });
+
+  return (
+    <div className="bg-neutral-100 min-h-screen">
+      {/* Admin Top Navbar */}
+      <div className="bg-brand-black text-white px-4 sm:px-6 lg:px-8 py-4 border-b border-neutral-800">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Link href="/" className="flex items-center gap-1.5 font-display font-black text-xl tracking-tight text-white uppercase">
+              B2B<span className="text-brand-red">.</span> MENS WEAR
+            </Link>
+            <span className="bg-brand-red text-white text-[10px] font-bold uppercase tracking-widest px-2 py-0.5">
+              ADMIN CONTROL PANEL
+            </span>
+          </div>
+
+          <div className="flex items-center gap-4 text-xs font-semibold">
+            <Link href="/" className="text-neutral-400 hover:text-white flex items-center gap-1 transition-colors">
+              <span>View Live Website</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Admin Dashboard Container */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        
+        {/* Navigation Tabs */}
+        <div className="bg-white border border-neutral-200 p-2 mb-8 flex flex-wrap gap-2 text-xs font-bold uppercase tracking-wider shadow-sm">
+          <button
+            onClick={() => setActiveTab('analytics')}
+            className={`px-4 py-2.5 flex items-center gap-2 transition-colors ${
+              activeTab === 'analytics' ? 'bg-brand-black text-white' : 'text-neutral-600 hover:bg-neutral-100'
+            }`}
+          >
+            <BarChart3 className="w-4 h-4 text-brand-red" />
+            <span>Dashboard Analytics</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('products')}
+            className={`px-4 py-2.5 flex items-center gap-2 transition-colors ${
+              activeTab === 'products' ? 'bg-brand-black text-white' : 'text-neutral-600 hover:bg-neutral-100'
+            }`}
+          >
+            <Package className="w-4 h-4 text-brand-red" />
+            <span>Products ({products.length})</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('orders')}
+            className={`px-4 py-2.5 flex items-center gap-2 transition-colors ${
+              activeTab === 'orders' ? 'bg-brand-black text-white' : 'text-neutral-600 hover:bg-neutral-100'
+            }`}
+          >
+            <ShoppingBag className="w-4 h-4 text-brand-red" />
+            <span>Orders ({orders.length})</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('categories')}
+            className={`px-4 py-2.5 flex items-center gap-2 transition-colors ${
+              activeTab === 'categories' ? 'bg-brand-black text-white' : 'text-neutral-600 hover:bg-neutral-100'
+            }`}
+          >
+            <Filter className="w-4 h-4 text-brand-red" />
+            <span>Categories ({categories.length})</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('coupons')}
+            className={`px-4 py-2.5 flex items-center gap-2 transition-colors ${
+              activeTab === 'coupons' ? 'bg-brand-black text-white' : 'text-neutral-600 hover:bg-neutral-100'
+            }`}
+          >
+            <Tag className="w-4 h-4 text-brand-red" />
+            <span>Coupons ({coupons.length})</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('banners')}
+            className={`px-4 py-2.5 flex items-center gap-2 transition-colors ${
+              activeTab === 'banners' ? 'bg-brand-black text-white' : 'text-neutral-600 hover:bg-neutral-100'
+            }`}
+          >
+            <ImageIcon className="w-4 h-4 text-brand-red" />
+            <span>Hero Banners</span>
+          </button>
+        </div>
+
+        {/* TAB 1: ANALYTICS OVERVIEW */}
+        {activeTab === 'analytics' && (
+          <div className="space-y-8 animate-fade-in">
+            {/* Stat Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+              <div className="bg-white p-6 border border-neutral-200 shadow-sm flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 block">Total Sales Revenue</span>
+                  <span className="text-2xl font-black text-brand-black mt-1 block">{formatPrice(totalSalesRevenue)}</span>
+                  <span className="text-[11px] text-green-700 font-bold mt-1 flex items-center gap-1">
+                    <TrendingUp className="w-3.5 h-3.5" /> +24.8% this month
+                  </span>
+                </div>
+                <div className="w-12 h-12 bg-neutral-100 text-brand-red flex items-center justify-center">
+                  <DollarSign className="w-6 h-6" />
+                </div>
+              </div>
+
+              <div className="bg-white p-6 border border-neutral-200 shadow-sm flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 block">Total Orders</span>
+                  <span className="text-2xl font-black text-brand-black mt-1 block">{totalOrdersCount}</span>
+                  <span className="text-[11px] text-green-700 font-bold mt-1 flex items-center gap-1">
+                    <CheckCircle2 className="w-3.5 h-3.5" /> 98.4% fulfillment rate
+                  </span>
+                </div>
+                <div className="w-12 h-12 bg-neutral-100 text-brand-black flex items-center justify-center">
+                  <ShoppingBag className="w-6 h-6" />
+                </div>
+              </div>
+
+              <div className="bg-white p-6 border border-neutral-200 shadow-sm flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 block">Average Order Value</span>
+                  <span className="text-2xl font-black text-brand-red mt-1 block">{formatPrice(avgOrderValue)}</span>
+                  <span className="text-[11px] text-neutral-500 font-medium mt-1">High-ticket menswear</span>
+                </div>
+                <div className="w-12 h-12 bg-neutral-100 text-brand-red flex items-center justify-center">
+                  <TrendingUp className="w-6 h-6" />
+                </div>
+              </div>
+
+              <div className="bg-white p-6 border border-neutral-200 shadow-sm flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 block">Registered Clientele</span>
+                  <span className="text-2xl font-black text-brand-black mt-1 block">{totalCustomersCount}</span>
+                  <span className="text-[11px] text-green-700 font-bold mt-1">Active VIP accounts</span>
+                </div>
+                <div className="w-12 h-12 bg-neutral-100 text-brand-black flex items-center justify-center">
+                  <Users className="w-6 h-6" />
+                </div>
+              </div>
+            </div>
+
+            {/* Revenue Trend Simulation & Category Performance */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+              <div className="lg:col-span-8 bg-white p-6 border border-neutral-200 shadow-sm">
+                <div className="flex justify-between items-center mb-6 pb-2 border-b border-neutral-100">
+                  <h3 className="text-sm font-bold uppercase tracking-wider text-brand-black">
+                    Weekly Revenue Trajectory
+                  </h3>
+                  <span className="text-xs text-neutral-400 font-medium">All channels (Razorpay + COD)</span>
+                </div>
+
+                {/* Simulated Revenue Bars */}
+                <div className="h-64 flex items-end justify-between gap-3 pt-8 pb-4">
+                  {[
+                    { day: 'Mon', height: '65%', amount: '₹24,500' },
+                    { day: 'Tue', height: '48%', amount: '₹18,200' },
+                    { day: 'Wed', height: '82%', amount: '₹31,400' },
+                    { day: 'Thu', height: '70%', amount: '₹27,800' },
+                    { day: 'Fri', height: '95%', amount: '₹38,900' },
+                    { day: 'Sat', height: '100%', amount: '₹44,200' },
+                    { day: 'Sun', height: '88%', amount: '₹36,500' },
+                  ].map((bar, idx) => (
+                    <div key={idx} className="flex-1 flex flex-col items-center gap-2 h-full justify-end group">
+                      <span className="text-[10px] text-neutral-500 font-mono opacity-0 group-hover:opacity-100 transition-opacity">
+                        {bar.amount}
+                      </span>
+                      <div
+                        style={{ height: bar.height }}
+                        className="w-full bg-brand-black group-hover:bg-brand-red transition-all duration-300 relative"
+                      />
+                      <span className="text-xs font-bold uppercase text-neutral-600">{bar.day}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="lg:col-span-4 bg-white p-6 border border-neutral-200 shadow-sm">
+                <h3 className="text-sm font-bold uppercase tracking-wider text-brand-black mb-4 pb-2 border-b border-neutral-100">
+                  Top Product Categories
+                </h3>
+                <div className="space-y-4 text-xs">
+                  <div>
+                    <div className="flex justify-between font-bold mb-1">
+                      <span>Formal Wear & Blazers</span>
+                      <span className="text-brand-red">42%</span>
+                    </div>
+                    <div className="w-full bg-neutral-100 h-2">
+                      <div className="bg-brand-red h-full w-[42%]" />
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between font-bold mb-1">
+                      <span>Leather & Jackets</span>
+                      <span className="text-brand-red">28%</span>
+                    </div>
+                    <div className="w-full bg-neutral-100 h-2">
+                      <div className="bg-brand-black h-full w-[28%]" />
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between font-bold mb-1">
+                      <span>Supima T-Shirts</span>
+                      <span className="text-brand-red">18%</span>
+                    </div>
+                    <div className="w-full bg-neutral-100 h-2">
+                      <div className="bg-neutral-800 h-full w-[18%]" />
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between font-bold mb-1">
+                      <span>Raw Selvedge Denim</span>
+                      <span className="text-brand-red">12%</span>
+                    </div>
+                    <div className="w-full bg-neutral-100 h-2">
+                      <div className="bg-neutral-600 h-full w-[12%]" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Recent Orders Overview */}
+            <div className="bg-white p-6 border border-neutral-200 shadow-sm">
+              <div className="flex justify-between items-center mb-4">
+                <h3 className="text-sm font-bold uppercase tracking-wider text-brand-black">
+                  Recent Orders
+                </h3>
+                <button
+                  onClick={() => setActiveTab('orders')}
+                  className="text-xs text-brand-red font-bold uppercase hover:underline"
+                >
+                  View All Orders &rarr;
+                </button>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="bg-neutral-900 text-white uppercase text-[10px] tracking-wider">
+                      <th className="p-3">Order Number</th>
+                      <th className="p-3">Customer</th>
+                      <th className="p-3">Total Amount</th>
+                      <th className="p-3">Payment</th>
+                      <th className="p-3">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-neutral-200">
+                    {orders.slice(0, 5).map((o) => (
+                      <tr key={o.id} className="hover:bg-neutral-50 font-medium">
+                        <td className="p-3 font-mono font-bold text-brand-black">{o.orderNumber}</td>
+                        <td className="p-3">
+                          <span className="font-bold text-brand-black block">{o.customer.name}</span>
+                          <span className="text-neutral-400 text-[10px]">{o.customer.email}</span>
+                        </td>
+                        <td className="p-3 font-bold text-brand-red">{formatPrice(o.total)}</td>
+                        <td className="p-3 uppercase text-[10px]">{o.paymentMethod} ({o.paymentStatus})</td>
+                        <td className="p-3">
+                          <span className="px-2 py-0.5 bg-neutral-100 text-brand-black font-bold uppercase text-[10px]">
+                            {o.orderStatus}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2: PRODUCTS CRUD */}
+        {activeTab === 'products' && (
+          <div className="space-y-6 animate-fade-in">
+            <div className="bg-white p-4 border border-neutral-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+              <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+                {/* Search */}
+                <div className="relative flex-1 sm:w-64">
+                  <input
+                    type="text"
+                    value={productSearch}
+                    onChange={(e) => setProductSearch(e.target.value)}
+                    placeholder="Search by title, fabric..."
+                    className="w-full border border-neutral-300 px-3 py-2 text-xs bg-neutral-50 focus:outline-none focus:border-brand-black"
+                  />
+                  {productSearch && (
+                    <button onClick={() => setProductSearch('')} className="absolute right-2 top-2 text-neutral-400">
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {/* Category select */}
+                <select
+                  value={productCategoryFilter}
+                  onChange={(e) => setProductCategoryFilter(e.target.value)}
+                  className="border border-neutral-300 px-3 py-2 text-xs uppercase font-bold bg-neutral-50"
+                >
+                  <option value="all">All Categories</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.slug}>{c.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              <button
+                onClick={handleOpenNewProduct}
+                className="btn-red py-2.5 px-4 text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 shrink-0"
+              >
+                <Plus className="w-4 h-4" /> Add New Garment
+              </button>
+            </div>
+
+            {/* Products Table */}
+            <div className="bg-white border border-neutral-200 overflow-x-auto shadow-sm">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="bg-neutral-900 text-white uppercase text-[10px] tracking-wider">
+                    <th className="p-3">Garment</th>
+                    <th className="p-3">Category</th>
+                    <th className="p-3">Price / Discount</th>
+                    <th className="p-3">Stock Left</th>
+                    <th className="p-3">Sizes</th>
+                    <th className="p-3">Flags</th>
+                    <th className="p-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-neutral-200">
+                  {filteredProductsList.map((p) => (
+                    <tr key={p.id} className="hover:bg-neutral-50 font-medium">
+                      <td className="p-3 flex items-center gap-3">
+                        <div className="relative w-12 h-16 bg-neutral-100 shrink-0 border border-neutral-200">
+                          <Image src={p.images[0]} alt={p.name} fill className="object-cover" />
+                        </div>
+                        <div>
+                          <span className="font-bold uppercase text-brand-black block truncate max-w-xs">{p.name}</span>
+                          <span className="text-[10px] text-neutral-400 font-mono">{p.fabric}</span>
+                        </div>
+                      </td>
+                      <td className="p-3 uppercase text-[10px] text-neutral-600">{p.category}</td>
+                      <td className="p-3">
+                        <span className="font-bold text-brand-black block">{formatPrice(p.price)}</span>
+                        {p.originalPrice && (
+                          <span className="text-[10px] text-neutral-400 line-through">
+                            {formatPrice(p.originalPrice)} (-{p.discountPercentage}%)
+                          </span>
+                        )}
+                      </td>
+                      <td className="p-3">
+                        <span className={`font-bold ${p.stock <= 15 ? 'text-brand-red' : 'text-green-700'}`}>
+                          {p.stock} units
+                        </span>
+                      </td>
+                      <td className="p-3 text-[10px] text-neutral-600">
+                        {p.sizes.join(', ')}
+                      </td>
+                      <td className="p-3">
+                        <div className="flex gap-1 flex-wrap">
+                          {p.isNew && <span className="bg-black text-white text-[9px] px-1 font-bold">NEW</span>}
+                          {p.isBestSeller && <span className="bg-brand-red text-white text-[9px] px-1 font-bold">HOT</span>}
+                        </div>
+                      </td>
+                      <td className="p-3 text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            onClick={() => handleEditProduct(p)}
+                            className="p-1.5 hover:text-brand-red transition-colors"
+                            title="Edit Product"
+                          >
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => {
+                              if (confirm(`Are you sure you want to delete ${p.name}?`)) {
+                                deleteProduct(p.id);
+                              }
+                            }}
+                            className="p-1.5 text-neutral-400 hover:text-brand-red transition-colors"
+                            title="Delete Product"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 3: ORDERS MANAGEMENT */}
+        {activeTab === 'orders' && (
+          <div className="bg-white border border-neutral-200 overflow-x-auto shadow-sm animate-fade-in">
+            <div className="p-4 border-b border-neutral-200 flex justify-between items-center">
+              <h3 className="text-sm font-bold uppercase tracking-wider text-brand-black">
+                Customer Orders ({orders.length})
+              </h3>
+            </div>
+
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="bg-neutral-900 text-white uppercase text-[10px] tracking-wider">
+                  <th className="p-3">Order Number</th>
+                  <th className="p-3">Date</th>
+                  <th className="p-3">Customer Details</th>
+                  <th className="p-3">Items Purchased</th>
+                  <th className="p-3">Total (Taxes Incl.)</th>
+                  <th className="p-3">Payment</th>
+                  <th className="p-3">Status Management</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-neutral-200">
+                {orders.map((o) => (
+                  <tr key={o.id} className="hover:bg-neutral-50 font-medium">
+                    <td className="p-3">
+                      <span className="font-mono font-bold text-brand-black block">{o.orderNumber}</span>
+                      <span className="text-[10px] text-neutral-400 font-mono">{o.trackingNumber}</span>
+                    </td>
+                    <td className="p-3 text-neutral-500">
+                      {new Date(o.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                    </td>
+                    <td className="p-3">
+                      <span className="font-bold text-brand-black block">{o.customer.name}</span>
+                      <span className="text-[10px] text-neutral-500">{o.customer.phone}</span>
+                      <span className="text-[10px] text-neutral-400 block">{o.shippingAddress.city}, {o.shippingAddress.state}</span>
+                    </td>
+                    <td className="p-3">
+                      <span className="font-bold text-neutral-800">{o.items.length} items</span>
+                      <p className="text-[10px] text-neutral-400 line-clamp-1">{o.items.map((i) => i.name).join(', ')}</p>
+                    </td>
+                    <td className="p-3 font-bold text-brand-red">
+                      {formatPrice(o.total)}
+                    </td>
+                    <td className="p-3 uppercase text-[10px]">
+                      <span className="font-bold text-brand-black">{o.paymentMethod}</span>
+                      <span className="text-neutral-400 block">({o.paymentStatus})</span>
+                    </td>
+                    <td className="p-3">
+                      <select
+                        value={o.orderStatus}
+                        onChange={(e) => updateOrderStatus(o.id, e.target.value as any)}
+                        className={`text-xs font-bold uppercase p-1.5 border ${
+                          o.orderStatus === 'Delivered'
+                            ? 'border-green-600 text-green-700 bg-green-50'
+                            : o.orderStatus === 'Shipped'
+                            ? 'border-blue-600 text-blue-700 bg-blue-50'
+                            : 'border-neutral-400 text-brand-black bg-white'
+                        }`}
+                      >
+                        <option value="Processing">Processing</option>
+                        <option value="Confirmed">Confirmed</option>
+                        <option value="Shipped">Shipped</option>
+                        <option value="Out for Delivery">Out for Delivery</option>
+                        <option value="Delivered">Delivered</option>
+                        <option value="Cancelled">Cancelled</option>
+                      </select>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* TAB 4: CATEGORIES MANAGEMENT */}
+        {activeTab === 'categories' && (
+          <div className="space-y-6 animate-fade-in">
+            <div className="flex justify-between items-center bg-white p-4 border border-neutral-200">
+              <h3 className="text-sm font-bold uppercase tracking-wider text-brand-black">
+                Department Categories ({categories.length})
+              </h3>
+              <button
+                onClick={() => setIsCategoryModalOpen(true)}
+                className="btn-red py-2 px-4 text-xs font-bold uppercase flex items-center gap-1.5"
+              >
+                <Plus className="w-4 h-4" /> Add Category
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              {categories.map((cat) => (
+                <div key={cat.id} className="bg-white border border-neutral-200 overflow-hidden shadow-sm flex flex-col justify-between">
+                  <div>
+                    <div className="relative aspect-[16/9] w-full bg-neutral-100">
+                      <Image src={cat.image} alt={cat.name} fill className="object-cover" />
+                    </div>
+                    <div className="p-4">
+                      <div className="flex justify-between items-start">
+                        <h4 className="font-bold uppercase text-brand-black text-sm">{cat.name}</h4>
+                        <span className="text-[10px] font-mono text-neutral-400">/{cat.slug}</span>
+                      </div>
+                      <p className="text-xs text-neutral-600 mt-2 line-clamp-2">{cat.description}</p>
+                    </div>
+                  </div>
+
+                  <div className="p-4 pt-0 border-t border-neutral-100 mt-2 flex justify-between items-center">
+                    <span className="text-[11px] font-bold text-neutral-500">
+                      {products.filter((p) => p.category === cat.slug).length} products active
+                    </span>
+                    <button
+                      onClick={() => {
+                        if (confirm(`Delete category ${cat.name}?`)) {
+                          deleteCategory(cat.id);
+                        }
+                      }}
+                      className="text-xs font-bold text-brand-red uppercase hover:underline"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 5: COUPONS MANAGEMENT */}
+        {activeTab === 'coupons' && (
+          <div className="space-y-6 animate-fade-in">
+            <div className="flex justify-between items-center bg-white p-4 border border-neutral-200">
+              <h3 className="text-sm font-bold uppercase tracking-wider text-brand-black">
+                Promo Coupons & Discounts ({coupons.length})
+              </h3>
+              <button
+                onClick={() => setIsCouponModalOpen(true)}
+                className="btn-red py-2 px-4 text-xs font-bold uppercase flex items-center gap-1.5"
+              >
+                <Plus className="w-4 h-4" /> Create Coupon
+              </button>
+            </div>
+
+            <div className="bg-white border border-neutral-200 overflow-x-auto shadow-sm">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="bg-neutral-900 text-white uppercase text-[10px] tracking-wider">
+                    <th className="p-3">Coupon Code</th>
+                    <th className="p-3">Discount Type & Value</th>
+                    <th className="p-3">Min Spend Required</th>
+                    <th className="p-3">Description</th>
+                    <th className="p-3">Expiry Date</th>
+                    <th className="p-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-neutral-200">
+                  {coupons.map((c) => (
+                    <tr key={c.code} className="hover:bg-neutral-50 font-medium">
+                      <td className="p-3 font-mono font-bold text-brand-red text-sm">{c.code}</td>
+                      <td className="p-3 uppercase font-bold text-brand-black">
+                        {c.discountType === 'percentage' ? `${c.discountValue}% OFF` : `₹${c.discountValue} FLAT OFF`}
+                      </td>
+                      <td className="p-3 font-semibold text-neutral-700">₹{c.minSpend}</td>
+                      <td className="p-3 text-neutral-600">{c.description}</td>
+                      <td className="p-3 font-mono text-neutral-500">{c.expiryDate}</td>
+                      <td className="p-3 text-right">
+                        <button
+                          onClick={() => deleteCoupon(c.code)}
+                          className="text-neutral-400 hover:text-brand-red"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 6: HERO BANNERS MANAGEMENT */}
+        {activeTab === 'banners' && (
+          <div className="space-y-6 animate-fade-in">
+            <div className="bg-white p-4 border border-neutral-200">
+              <h3 className="text-sm font-bold uppercase tracking-wider text-brand-black">
+                Homepage Hero Banners ({banners.length})
+              </h3>
+            </div>
+
+            <div className="space-y-6">
+              {banners.map((banner) => (
+                <div key={banner.id} className="bg-white border border-neutral-200 p-6 shadow-sm grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+                  <div className="md:col-span-5 relative aspect-[16/9] bg-neutral-100 overflow-hidden border">
+                    <Image src={banner.image} alt={banner.title} fill className="object-cover" />
+                  </div>
+                  <div className="md:col-span-7 space-y-2 text-xs">
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-brand-red block">
+                      {banner.badge}
+                    </span>
+                    <h4 className="text-lg font-black uppercase text-brand-black font-display">{banner.title}</h4>
+                    <p className="text-neutral-600 leading-relaxed">{banner.subtitle}</p>
+                    <div className="pt-2 text-neutral-500">
+                      CTA Link: <strong className="text-brand-black font-mono">{banner.ctaLink}</strong> ({banner.ctaText})
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* PRODUCT ADD/EDIT MODAL */}
+      {isProductModalOpen && (
+        <div className="fixed inset-0 z-50 overflow-y-auto animate-fade-in flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setIsProductModalOpen(false)} />
+          <div className="relative bg-white w-full max-w-2xl p-6 sm:p-8 shadow-2xl border border-neutral-300 z-10 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-4 border-b border-neutral-200">
+              <h3 className="text-base font-black uppercase text-brand-black">
+                {editingProductId ? 'Edit Garment Details' : 'Add New Clothing Item'}
+              </h3>
+              <button onClick={() => setIsProductModalOpen(false)}>
+                <X className="w-5 h-5 text-neutral-400 hover:text-black" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveProduct} className="mt-4 space-y-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="font-bold uppercase text-brand-black block mb-1">Product Title *</label>
+                  <input
+                    type="text"
+                    required
+                    value={prodName}
+                    onChange={(e) => setProdName(e.target.value)}
+                    placeholder="E.g. Monogram Tailored Blazer"
+                    className="w-full border p-2.5 bg-neutral-50 focus:border-brand-black"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold uppercase text-brand-black block mb-1">Department Category *</label>
+                  <select
+                    value={prodCategory}
+                    onChange={(e) => setProdCategory(e.target.value)}
+                    className="w-full border p-2.5 bg-neutral-50 focus:border-brand-black uppercase font-bold"
+                  >
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.slug}>{c.name}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="font-bold uppercase text-brand-black block mb-1">Textile Fabric / Composition *</label>
+                <input
+                  type="text"
+                  required
+                  value={prodFabric}
+                  onChange={(e) => setProdFabric(e.target.value)}
+                  placeholder="100% Long-Staple Supima Cotton (240 GSM)"
+                  className="w-full border p-2.5 bg-neutral-50 focus:border-brand-black"
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="font-bold uppercase text-brand-black block mb-1">Selling Price (₹) *</label>
+                  <input
+                    type="number"
+                    required
+                    value={prodPrice}
+                    onChange={(e) => setProdPrice(Number(e.target.value))}
+                    className="w-full border p-2.5 bg-neutral-50 focus:border-brand-black font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold uppercase text-brand-black block mb-1">Original Price (₹)</label>
+                  <input
+                    type="number"
+                    value={prodOriginalPrice}
+                    onChange={(e) => setProdOriginalPrice(Number(e.target.value))}
+                    className="w-full border p-2.5 bg-neutral-50 focus:border-brand-black"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold uppercase text-brand-black block mb-1">Stock Units *</label>
+                  <input
+                    type="number"
+                    required
+                    value={prodStock}
+                    onChange={(e) => setProdStock(Number(e.target.value))}
+                    className="w-full border p-2.5 bg-neutral-50 focus:border-brand-black"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="font-bold uppercase text-brand-black block mb-1">Available Sizes (Comma separated)</label>
+                <input
+                  type="text"
+                  value={prodSizes}
+                  onChange={(e) => setProdSizes(e.target.value)}
+                  placeholder="S, M, L, XL, XXL"
+                  className="w-full border p-2.5 bg-neutral-50 focus:border-brand-black"
+                />
+              </div>
+
+              <div>
+                <label className="font-bold uppercase text-brand-black block mb-1">Image URLs (Comma separated)</label>
+                <input
+                  type="text"
+                  value={prodImages}
+                  onChange={(e) => setProdImages(e.target.value)}
+                  placeholder="https://images.unsplash.com/..."
+                  className="w-full border p-2.5 bg-neutral-50 focus:border-brand-black font-mono text-[11px]"
+                />
+              </div>
+
+              <div>
+                <label className="font-bold uppercase text-brand-black block mb-1">Product Description</label>
+                <textarea
+                  rows={3}
+                  value={prodDescription}
+                  onChange={(e) => setProdDescription(e.target.value)}
+                  placeholder="Describe the silhouette, hand-feel, collar, and tailoring..."
+                  className="w-full border p-2.5 bg-neutral-50 focus:border-brand-black"
+                />
+              </div>
+
+              <div className="flex gap-6 pt-2">
+                <label className="flex items-center gap-2 cursor-pointer font-bold">
+                  <input
+                    type="checkbox"
+                    checked={prodIsNew}
+                    onChange={(e) => setProdIsNew(e.target.checked)}
+                    className="accent-brand-red"
+                  />
+                  <span>Mark as New Arrival</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer font-bold">
+                  <input
+                    type="checkbox"
+                    checked={prodIsBestSeller}
+                    onChange={(e) => setProdIsBestSeller(e.target.checked)}
+                    className="accent-brand-red"
+                  />
+                  <span>Mark as Best Seller</span>
+                </label>
+              </div>
+
+              <div className="pt-4 border-t border-neutral-200 flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setIsProductModalOpen(false)}
+                  className="flex-1 btn-outline py-3 text-center"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 btn-red py-3 text-center font-bold uppercase"
+                >
+                  Save Garment
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* CATEGORY ADD MODAL */}
+      {isCategoryModalOpen && (
+        <div className="fixed inset-0 z-50 overflow-y-auto animate-fade-in flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setIsCategoryModalOpen(false)} />
+          <div className="relative bg-white w-full max-w-md p-6 shadow-2xl border border-neutral-300 z-10">
+            <div className="flex items-center justify-between pb-4 border-b border-neutral-200">
+              <h3 className="text-base font-black uppercase text-brand-black">Add New Category</h3>
+              <button onClick={() => setIsCategoryModalOpen(false)}>
+                <X className="w-5 h-5 text-neutral-400 hover:text-black" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveCategory} className="mt-4 space-y-3 text-xs">
+              <div>
+                <label className="font-bold uppercase text-brand-black block mb-1">Category Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={newCatName}
+                  onChange={(e) => setNewCatName(e.target.value)}
+                  placeholder="E.g. Traditional Wear"
+                  className="w-full border p-2.5 bg-neutral-50"
+                />
+              </div>
+              <div>
+                <label className="font-bold uppercase text-brand-black block mb-1">Image URL *</label>
+                <input
+                  type="text"
+                  required
+                  value={newCatImage}
+                  onChange={(e) => setNewCatImage(e.target.value)}
+                  placeholder="https://images.unsplash.com/..."
+                  className="w-full border p-2.5 bg-neutral-50 font-mono text-[11px]"
+                />
+              </div>
+              <div>
+                <label className="font-bold uppercase text-brand-black block mb-1">Description</label>
+                <textarea
+                  rows={2}
+                  value={newCatDesc}
+                  onChange={(e) => setNewCatDesc(e.target.value)}
+                  placeholder="Brief summary of this department..."
+                  className="w-full border p-2.5 bg-neutral-50"
+                />
+              </div>
+
+              <div className="pt-4 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsCategoryModalOpen(false)}
+                  className="flex-1 btn-outline py-2.5 text-xs text-center"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 btn-red py-2.5 text-xs text-center font-bold uppercase"
+                >
+                  Save Category
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* COUPON MODAL */}
+      {isCouponModalOpen && (
+        <div className="fixed inset-0 z-50 overflow-y-auto animate-fade-in flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setIsCouponModalOpen(false)} />
+          <div className="relative bg-white w-full max-w-md p-6 shadow-2xl border border-neutral-300 z-10">
+            <div className="flex items-center justify-between pb-4 border-b border-neutral-200">
+              <h3 className="text-base font-black uppercase text-brand-black">Create Discount Coupon</h3>
+              <button onClick={() => setIsCouponModalOpen(false)}>
+                <X className="w-5 h-5 text-neutral-400 hover:text-black" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveCoupon} className="mt-4 space-y-3 text-xs">
+              <div>
+                <label className="font-bold uppercase text-brand-black block mb-1">Coupon Code *</label>
+                <input
+                  type="text"
+                  required
+                  value={couponCode}
+                  onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                  placeholder="VIPMENS25"
+                  className="w-full border p-2.5 bg-neutral-50 font-mono font-bold uppercase"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold uppercase text-brand-black block mb-1">Discount Type</label>
+                  <select
+                    value={couponType}
+                    onChange={(e) => setCouponType(e.target.value as any)}
+                    className="w-full border p-2.5 bg-neutral-50 uppercase font-bold"
+                  >
+                    <option value="percentage">Percentage (%)</option>
+                    <option value="fixed">Fixed Amount (₹)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="font-bold uppercase text-brand-black block mb-1">Discount Value *</label>
+                  <input
+                    type="number"
+                    required
+                    value={couponValue}
+                    onChange={(e) => setCouponValue(Number(e.target.value))}
+                    className="w-full border p-2.5 bg-neutral-50 font-bold"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="font-bold uppercase text-brand-black block mb-1">Minimum Order Value (₹)</label>
+                <input
+                  type="number"
+                  value={couponMinSpend}
+                  onChange={(e) => setCouponMinSpend(Number(e.target.value))}
+                  className="w-full border p-2.5 bg-neutral-50"
+                />
+              </div>
+
+              <div>
+                <label className="font-bold uppercase text-brand-black block mb-1">Description / Benefit</label>
+                <input
+                  type="text"
+                  value={couponDesc}
+                  onChange={(e) => setCouponDesc(e.target.value)}
+                  placeholder="25% OFF on luxury orders above ₹2,999"
+                  className="w-full border p-2.5 bg-neutral-50"
+                />
+              </div>
+
+              <div className="pt-4 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsCouponModalOpen(false)}
+                  className="flex-1 btn-outline py-2.5 text-xs text-center"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 btn-red py-2.5 text-xs text-center font-bold uppercase"
+                >
+                  Create Coupon
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
