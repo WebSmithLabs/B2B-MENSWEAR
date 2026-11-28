@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useStore } from '@/context/StoreContext';
@@ -27,7 +27,9 @@ import {
   Filter,
   ShieldAlert,
   Eye,
-  CheckCircle2
+  CheckCircle2,
+  Lock,
+  LogOut
 } from 'lucide-react';
 
 export default function AdminPage() {
@@ -288,6 +290,135 @@ export default function AdminPage() {
     return true;
   });
 
+  // ---------- Admin Authentication (Supabase Auth) ----------
+  const ADMIN_EMAIL = process.env.NEXT_PUBLIC_ADMIN_EMAIL || 'b2bmenswear0001@gmail.com';
+  const [adminUser, setAdminUser] = useState<{ email: string } | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [isAuthLoading, setIsAuthLoading] = useState(false);
+
+  useEffect(() => {
+    if (!supabase) {
+      setAuthReady(true);
+      return;
+    }
+    supabase.auth.getSession().then(({ data }) => {
+      const email = data.session?.user?.email;
+      setAdminUser(email === ADMIN_EMAIL ? { email: email as string } : null);
+      setAuthReady(true);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      const email = session?.user?.email;
+      setAdminUser(email === ADMIN_EMAIL ? { email: email as string } : null);
+    });
+    return () => sub.subscription.unsubscribe();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleAdminLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!supabase) {
+      setAuthError('Supabase is not configured for this site.');
+      return;
+    }
+    setIsAuthLoading(true);
+    setAuthError('');
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: authEmail.trim(),
+      password: authPassword,
+    });
+    setIsAuthLoading(false);
+    if (error) {
+      setAuthError(error.message);
+      return;
+    }
+    if (data.user?.email !== ADMIN_EMAIL) {
+      await supabase.auth.signOut();
+      setAuthError('This account is not authorized for admin access.');
+      return;
+    }
+    setAdminUser({ email: data.user.email });
+  };
+
+  const handleAdminLogout = async () => {
+    if (supabase) await supabase.auth.signOut();
+    setAdminUser(null);
+  };
+
+  // ---------- Auth gate ----------
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-neutral-100 flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-brand-red" />
+      </div>
+    );
+  }
+
+  if (!adminUser) {
+    return (
+      <div className="min-h-screen bg-neutral-100 flex items-center justify-center p-4">
+        <div className="bg-white w-full max-w-md p-8 sm:p-10 border border-neutral-300 shadow-xl">
+          <div className="text-center mb-8">
+            <div className="w-14 h-14 bg-brand-black text-white rounded-full flex items-center justify-center mx-auto mb-4">
+              <Lock className="w-6 h-6 text-brand-red" />
+            </div>
+            <span className="text-[10px] font-bold uppercase tracking-[0.25em] text-brand-red block mb-1">
+              RESTRICTED ACCESS
+            </span>
+            <h1 className="text-2xl font-black uppercase tracking-tight text-brand-black">
+              Admin Sign In
+            </h1>
+            <p className="text-xs text-neutral-500 mt-2">
+              Enter your administrator credentials to manage the store.
+            </p>
+          </div>
+
+          <form onSubmit={handleAdminLogin} className="space-y-4 text-xs">
+            <div>
+              <label className="font-bold uppercase text-brand-black block mb-1">Admin Email</label>
+              <input
+                type="email"
+                required
+                value={authEmail}
+                onChange={(e) => setAuthEmail(e.target.value)}
+                placeholder="admin@example.com"
+                className="w-full border p-2.5 bg-neutral-50 focus:border-brand-black"
+              />
+            </div>
+            <div>
+              <label className="font-bold uppercase text-brand-black block mb-1">Password</label>
+              <input
+                type="password"
+                required
+                value={authPassword}
+                onChange={(e) => setAuthPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full border p-2.5 bg-neutral-50 focus:border-brand-black"
+              />
+            </div>
+
+            {authError && (
+              <p className="text-brand-red font-semibold text-[11px] bg-red-50 border border-red-200 px-3 py-2">
+                {authError}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={isAuthLoading}
+              className="w-full btn-red py-3.5 text-center font-bold uppercase tracking-wider disabled:opacity-50 flex items-center justify-center gap-2"
+            >
+              {isAuthLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Lock className="w-4 h-4" />}
+              {isAuthLoading ? 'Verifying...' : 'Access Control Panel'}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="bg-neutral-100 min-h-screen">
       {/* Admin Top Navbar */}
@@ -303,6 +434,15 @@ export default function AdminPage() {
           </div>
 
           <div className="flex items-center gap-4 text-xs font-semibold">
+            <span className="text-neutral-500 hidden sm:inline">{adminUser.email}</span>
+            <button
+              onClick={handleAdminLogout}
+              className="text-neutral-400 hover:text-white flex items-center gap-1 transition-colors"
+              title="Sign out of admin panel"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Sign Out</span>
+            </button>
             <Link href="/" className="text-neutral-400 hover:text-white flex items-center gap-1 transition-colors">
               <span>View Live Website</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
