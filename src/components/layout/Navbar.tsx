@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useStore } from '@/context/StoreContext';
+import { BrandLogo } from '@/components/ui/BrandLogo';
 import { 
   ShoppingBag, 
   Heart, 
@@ -96,23 +97,18 @@ export const Navbar = () => {
         }`}
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between">
-            {/* Mobile menu trigger */}
-            <button
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="lg:hidden min-h-11 min-w-11 p-2 text-brand-black hover:text-brand-red transition-colors focus:outline-none"
-              aria-label="Toggle navigation menu"
-            >
-              {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-            </button>
-
-            {/* Brand Logo */}
-            <Link href="/" className="flex items-center gap-2 group">
-              <div className="flex flex-col">
-                <span className="text-2xl sm:text-3xl font-black tracking-tighter text-brand-black uppercase font-display leading-none group-hover:tracking-tight transition-all">
+          <div className="flex items-center justify-between gap-2">
+            {/* Brand Logo & Website Name */}
+            <Link href="/" className="flex items-center gap-2 sm:gap-3 group shrink-0" aria-label="B2B MENSWEAR Home">
+              <BrandLogo
+                variant="badge"
+                className="h-9 sm:h-11 w-auto shrink-0 transition-transform duration-200 group-hover:scale-[1.03]"
+              />
+              <div className="flex flex-col leading-none">
+                <span className="text-lg sm:text-xl font-black tracking-tighter text-brand-black uppercase font-display leading-none">
                   B2B<span className="text-brand-red ml-0.5">.</span>
                 </span>
-                <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-[0.3em] text-neutral-900 leading-tight">
+                <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-[0.22em] text-neutral-800 leading-tight mt-0.5">
                   MENS WEAR
                 </span>
               </div>
@@ -189,8 +185,8 @@ export const Navbar = () => {
               })}
             </nav>
 
-            {/* Right Action Icons */}
-            <div className="flex items-center space-x-3 sm:space-x-5">
+            {/* Right Action Icons & Menu Button */}
+            <div className="flex items-center space-x-1 sm:space-x-3 md:space-x-4 shrink-0">
               {/* Search button */}
               <button
                 onClick={() => setIsSearchOpen(true)}
@@ -244,6 +240,15 @@ export const Navbar = () => {
                   )}
                 </div>
                 <span className="hidden sm:inline">Cart</span>
+              </button>
+
+              {/* Mobile Menu Trigger (Right Side) */}
+              <button
+                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+                className="lg:hidden min-h-11 min-w-11 p-2 text-brand-black hover:text-brand-red transition-colors focus:outline-none"
+                aria-label="Toggle navigation menu"
+              >
+                {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
               </button>
             </div>
           </div>

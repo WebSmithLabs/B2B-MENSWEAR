@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useStore } from '@/context/StoreContext';
+import { BrandLogo } from '@/components/ui/BrandLogo';
 import { Product, Category, Coupon, Banner, Order } from '@/types';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { uploadImageToStorage } from '@/lib/storage';
@@ -481,8 +482,8 @@ export default function AdminPage() {
       <div className="bg-brand-black text-white px-4 sm:px-6 lg:px-8 py-4 border-b border-neutral-800">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <Link href="/" className="flex items-center gap-1.5 font-display font-black text-xl tracking-tight text-white uppercase">
-              B2B<span className="text-brand-red">.</span> MENS WEAR
+            <Link href="/" className="flex items-center shrink-0" aria-label="B2B MENSWEAR Home">
+              <BrandLogo variant="dark" className="h-9 sm:h-10 w-auto" />
             </Link>
             <span className="bg-brand-red text-white text-[10px] font-bold uppercase tracking-widest px-2 py-0.5">
               ADMIN CONTROL PANEL

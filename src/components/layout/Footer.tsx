@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { BrandLogo } from '@/components/ui/BrandLogo';
 import { 
   Mail, 
   Phone, 
@@ -78,15 +79,11 @@ export const Footer = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10">
           {/* Brand Info */}
           <div className="lg:col-span-2">
-            <Link href="/" className="inline-block mb-4">
-              <div className="flex flex-col">
-                <span className="text-3xl font-black tracking-tighter text-white uppercase font-display">
-                  B2B<span className="text-brand-red">.</span>
-                </span>
-                <span className="text-[10px] font-black uppercase tracking-[0.3em] text-neutral-400">
-                  MENS WEAR
-                </span>
-              </div>
+            <Link href="/" className="inline-block mb-4 group" aria-label="B2B MENSWEAR Home">
+              <BrandLogo
+                variant="dark"
+                className="h-12 sm:h-14 w-auto transition-transform duration-200 group-hover:scale-[1.02]"
+              />
             </Link>
             <p className="text-neutral-400 text-xs leading-relaxed max-w-sm mb-6">
               B2B Mens Wear is India&apos;s premier destination for contemporary men&apos;s tailoring and luxury everyday essentials. Combining modern minimalism, architectural silhouettes, and unmatched fabric craft.
