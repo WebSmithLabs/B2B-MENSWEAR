@@ -92,7 +92,7 @@ export interface Order {
   shippingFee: number;
   tax: number;
   total: number;
-  paymentMethod: 'razorpay' | 'cod' | 'upi';
+  paymentMethod: 'razorpay' | 'cod' | 'upi' | 'whatsapp';
   paymentStatus: 'paid' | 'pending' | 'failed';
   paymentId?: string;
   orderStatus: 'Processing' | 'Confirmed' | 'Shipped' | 'Out for Delivery' | 'Delivered' | 'Cancelled';

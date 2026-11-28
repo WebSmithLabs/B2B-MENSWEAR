@@ -14,6 +14,7 @@ import {
   Lock, 
   QrCode, 
   Banknote, 
+  MessageCircle,
   ChevronRight,
   ArrowRight,
   Package,
@@ -49,7 +50,7 @@ export default function CheckoutPage() {
   
   // Shipping & Payment selection
   const [shippingMethod, setShippingMethod] = useState<'standard' | 'express'>('standard');
-  const [paymentMethod, setPaymentMethod] = useState<'razorpay' | 'cod' | 'upi'>('razorpay');
+  const [paymentMethod, setPaymentMethod] = useState<'razorpay' | 'cod' | 'upi' | 'whatsapp'>('razorpay');
   const [isProcessing, setIsProcessing] = useState(false);
   const [placedOrder, setPlacedOrder] = useState<Order | null>(null);
 
@@ -80,6 +81,83 @@ export default function CheckoutPage() {
     } catch (e) {}
   };
 
+  const RAZORPAY_KEY_ID = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || '';
+  const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '';
+
+  const loadRazorpayScript = (): Promise<boolean> =>
+    new Promise((resolve) => {
+      if ((window as any).Razorpay) return resolve(true);
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+      document.body.appendChild(script);
+    });
+
+  const finalizeOrder = (paymentId?: string) => {
+    const expressCharge = shippingMethod === 'express' ? 199 : 0;
+    const finalShipping = shippingFee + expressCharge;
+    const finalTotal = total + expressCharge;
+    const isOfflinePayment = paymentMethod === 'cod' || paymentMethod === 'whatsapp';
+
+    const newOrder = createOrder({
+      customer: { name, email, phone },
+      shippingAddress: {
+        id: 'addr-' + Date.now(),
+        name,
+        phone,
+        street,
+        city,
+        state,
+        pincode,
+        landmark,
+        isDefault: true,
+        type: 'home',
+      },
+      items: cart.map((c) => ({
+        productId: c.productId,
+        name: c.name,
+        price: c.price,
+        image: c.image,
+        size: c.size,
+        color: c.color,
+        quantity: c.quantity,
+      })),
+      subtotal,
+      discount,
+      couponCode: appliedCoupon?.code,
+      shippingFee: finalShipping,
+      tax,
+      total: finalTotal,
+      paymentMethod,
+      paymentStatus: isOfflinePayment ? 'pending' : 'paid',
+      paymentId: isOfflinePayment
+        ? undefined
+        : paymentId || `pay_rzp_${Math.random().toString(36).substring(2, 10).toUpperCase()}`,
+      orderStatus: 'Processing',
+    });
+
+    setPlacedOrder(newOrder);
+    setIsProcessing(false);
+    triggerConfetti();
+    showToast(`Order #${newOrder.orderNumber} placed successfully!`, 'success');
+  };
+
+  const buildWhatsAppLink = (order: Order) => {
+    const items = order.items
+      .map((i) => `- ${i.name} (Size ${i.size}, ${i.color}, Qty ${i.quantity}) — Rs.${i.price * i.quantity}`)
+      .join('\n');
+    const message =
+      `Hello! I would like to confirm my order.\n\n` +
+      `Order: ${order.orderNumber}\n` +
+      `Items:\n${items}\n` +
+      `Total: Rs.${order.total}\n` +
+      `Name: ${order.customer.name}\n` +
+      `Phone: ${order.customer.phone}\n` +
+      `Payment: WhatsApp (pending confirmation)`;
+    return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
+  };
+
   const handlePlaceOrder = (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -95,52 +173,33 @@ export default function CheckoutPage() {
 
     setIsProcessing(true);
 
-    // Simulate payment gateway delay (Razorpay / UPI / COD)
-    setTimeout(() => {
-      const expressCharge = shippingMethod === 'express' ? 199 : 0;
-      const finalShipping = shippingFee + expressCharge;
-      const finalTotal = total + expressCharge;
-
-      const newOrder = createOrder({
-        customer: { name, email, phone },
-        shippingAddress: {
-          id: 'addr-' + Date.now(),
-          name,
-          phone,
-          street,
-          city,
-          state,
-          pincode,
-          landmark,
-          isDefault: true,
-          type: 'home',
-        },
-        items: cart.map((c) => ({
-          productId: c.productId,
-          name: c.name,
-          price: c.price,
-          image: c.image,
-          size: c.size,
-          color: c.color,
-          quantity: c.quantity,
-        })),
-        subtotal,
-        discount,
-        couponCode: appliedCoupon?.code,
-        shippingFee: finalShipping,
-        tax,
-        total: finalTotal,
-        paymentMethod,
-        paymentStatus: paymentMethod === 'cod' ? 'pending' : 'paid',
-        paymentId: paymentMethod === 'cod' ? undefined : `pay_rzp_${Math.random().toString(36).substring(2, 10).toUpperCase()}`,
-        orderStatus: 'Processing',
+    // Real Razorpay checkout when a key is configured
+    if (paymentMethod === 'razorpay' && RAZORPAY_KEY_ID) {
+      loadRazorpayScript().then((loaded) => {
+        if (!loaded) {
+          showToast('Could not load the payment gateway. Please try again.', 'error');
+          setIsProcessing(false);
+          return;
+        }
+        const expressCharge = shippingMethod === 'express' ? 199 : 0;
+        const rzp = new (window as any).Razorpay({
+          key: RAZORPAY_KEY_ID,
+          amount: Math.round((total + expressCharge) * 100),
+          currency: 'INR',
+          name: 'B2B Mens Wear',
+          description: `Order for ${name}`,
+          prefill: { name, email, contact: phone },
+          theme: { color: '#E50914' },
+          handler: (response: any) => finalizeOrder(response.razorpay_payment_id),
+          modal: { ondismiss: () => setIsProcessing(false) },
+        });
+        rzp.open();
       });
+      return;
+    }
 
-      setPlacedOrder(newOrder);
-      setIsProcessing(false);
-      triggerConfetti();
-      showToast(`Order #${newOrder.orderNumber} placed successfully!`, 'success');
-    }, 1200);
+    // COD / UPI demo / WhatsApp backup: place order directly, payment pending
+    finalizeOrder();
   };
 
   // SUCCESS CONFIRMATION VIEW
@@ -153,7 +212,11 @@ export default function CheckoutPage() {
               <CheckCircle2 className="w-10 h-10" />
             </div>
             <span className="text-xs font-bold uppercase tracking-[0.25em] text-brand-red block mb-1">
-              PAYMENT VERIFIED & ORDER CONFIRMED
+              {placedOrder.paymentMethod === 'whatsapp'
+                ? 'ORDER RECEIVED — CONFIRM VIA WHATSAPP'
+                : placedOrder.paymentMethod === 'cod'
+                ? 'ORDER CONFIRMED — PAY ON DELIVERY'
+                : 'PAYMENT VERIFIED & ORDER CONFIRMED'}
             </span>
             <h1 className="text-2xl sm:text-4xl font-black uppercase tracking-tight text-brand-black">
               Thank You For Your Order!
@@ -217,6 +280,19 @@ export default function CheckoutPage() {
               {placedOrder.shippingAddress.city}, {placedOrder.shippingAddress.state} - {placedOrder.shippingAddress.pincode}
             </p>
           </div>
+
+          {/* WhatsApp confirmation CTA for backup-channel orders */}
+          {placedOrder.paymentMethod === 'whatsapp' && WHATSAPP_NUMBER && (
+            <a
+              href={buildWhatsAppLink(placedOrder)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mb-8 flex items-center justify-center gap-2 w-full bg-[#25D366] hover:bg-[#1ebe5b] text-white py-4 text-xs sm:text-sm font-bold uppercase tracking-widest transition-colors"
+            >
+              <MessageCircle className="w-5 h-5" />
+              Confirm This Order on WhatsApp
+            </a>
+          )}
 
           {/* Action CTAs */}
           <div className="flex flex-col sm:flex-row gap-4 pt-2">
@@ -478,6 +554,23 @@ export default function CheckoutPage() {
                     </div>
                   </div>
                   <span className="text-xs font-bold text-green-700">Available</span>
+                </label>
+
+                {/* WhatsApp Backup Option */}
+                <label
+                  onClick={() => setPaymentMethod('whatsapp')}
+                  className={`p-4 border flex items-center justify-between cursor-pointer transition-all ${
+                    paymentMethod === 'whatsapp' ? 'border-brand-red bg-white ring-1 ring-brand-red' : 'border-neutral-300 bg-neutral-100'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <MessageCircle className="w-5 h-5 text-[#25D366]" />
+                    <div>
+                      <span className="font-bold text-brand-black uppercase block">WhatsApp Concierge Order</span>
+                      <span className="text-[11px] text-neutral-500">Backup channel — place order now, confirm & pay via WhatsApp chat</span>
+                    </div>
+                  </div>
+                  <span className="text-xs font-bold text-[#128C7E]">Backup</span>
                 </label>
               </div>
             </div>

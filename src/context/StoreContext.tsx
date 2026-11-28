@@ -2,7 +2,15 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { Product, Category, CartItem, Order, Coupon, ProductReview, Banner, UserProfile, CustomerAddress } from '@/types';
-import { INITIAL_PRODUCTS, INITIAL_CATEGORIES, INITIAL_COUPONS, INITIAL_REVIEWS, INITIAL_BANNERS } from '@/data/initialData';
+import { supabase, isSupabaseConfigured } from '@/lib/supabase';
+import {
+  productFromRow, productToRow,
+  categoryFromRow, categoryToRow,
+  couponFromRow, couponToRow,
+  reviewFromRow, reviewToRow,
+  bannerFromRow, bannerToRow,
+  orderFromRow, orderToRow,
+} from '@/lib/supabaseMappers';
 
 interface Toast {
   id: string;
@@ -101,15 +109,15 @@ const StoreContext = createContext<StoreContextType | undefined>(undefined);
 const LOCAL_STORAGE_PREFIX = 'b2b_mens_wear_';
 
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [products, setProducts] = useState<Product[]>(INITIAL_PRODUCTS);
-  const [categories, setCategories] = useState<Category[]>(INITIAL_CATEGORIES);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [wishlist, setWishlist] = useState<string[]>([]);
-  const [coupons, setCoupons] = useState<Coupon[]>(INITIAL_COUPONS);
+  const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
-  const [reviews, setReviews] = useState<ProductReview[]>(INITIAL_REVIEWS);
-  const [banners, setBanners] = useState<Banner[]>(INITIAL_BANNERS);
+  const [reviews, setReviews] = useState<ProductReview[]>([]);
+  const [banners, setBanners] = useState<Banner[]>([]);
   const [user, setUser] = useState<UserProfile | null>(null);
 
   // UI states
@@ -118,168 +126,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [toasts, setToasts] = useState<Toast[]>([]);
-
-  // Hydrate from localStorage on client mount
-  useEffect(() => {
-    try {
-      const storedProducts = localStorage.getItem(LOCAL_STORAGE_PREFIX + 'products');
-      if (storedProducts) setProducts(JSON.parse(storedProducts));
-
-      const storedCart = localStorage.getItem(LOCAL_STORAGE_PREFIX + 'cart');
-      if (storedCart) setCart(JSON.parse(storedCart));
-
-      const storedWishlist = localStorage.getItem(LOCAL_STORAGE_PREFIX + 'wishlist');
-      if (storedWishlist) setWishlist(JSON.parse(storedWishlist));
-
-      const storedOrders = localStorage.getItem(LOCAL_STORAGE_PREFIX + 'orders');
-      if (storedOrders) {
-        setOrders(JSON.parse(storedOrders));
-      } else {
-        // Seed default demo order
-        const demoOrder: Order = {
-          id: 'ord-1001',
-          orderNumber: 'B2B-89421',
-          createdAt: new Date(Date.now() - 86400000 * 2).toISOString(),
-          customer: {
-            name: 'Rohit Sharma',
-            email: 'rohit@example.com',
-            phone: '+91 98765 43210',
-          },
-          shippingAddress: {
-            id: 'addr-1',
-            name: 'Rohit Sharma',
-            phone: '+91 98765 43210',
-            street: 'Flat 402, Signature Towers, High Street',
-            city: 'Mumbai',
-            state: 'Maharashtra',
-            pincode: '400001',
-            landmark: 'Near Oberoi Mall',
-            isDefault: true,
-            type: 'home',
-          },
-          items: [
-            {
-              productId: 'prod-1',
-              name: 'Monochrome Luxury Supima T-Shirt',
-              price: 1499,
-              image: 'https://images.unsplash.com/photo-1521572267360-ee0c2909d518?auto=format&fit=crop&w=500&q=80',
-              size: 'L',
-              color: 'Pitch Black',
-              quantity: 2,
-            },
-            {
-              productId: 'prod-3',
-              name: 'Artisan Oxford Tailored Shirt',
-              price: 2499,
-              image: 'https://images.unsplash.com/photo-1596755094514-f87e34085b2c?auto=format&fit=crop&w=500&q=80',
-              size: '42',
-              color: 'Crisp White',
-              quantity: 1,
-            },
-          ],
-          subtotal: 5497,
-          discount: 500,
-          couponCode: 'FLAT500',
-          shippingFee: 0,
-          tax: 250,
-          total: 5247,
-          paymentMethod: 'razorpay',
-          paymentStatus: 'paid',
-          paymentId: 'pay_MOKZ9817263',
-          orderStatus: 'Shipped',
-          trackingNumber: 'DTDC-88492019IN',
-          estimatedDelivery: 'Nov 29, 2026',
-        };
-        setOrders([demoOrder]);
-        localStorage.setItem(LOCAL_STORAGE_PREFIX + 'orders', JSON.stringify([demoOrder]));
-      }
-
-      const storedUser = localStorage.getItem(LOCAL_STORAGE_PREFIX + 'user');
-      if (storedUser) {
-        setUser(JSON.parse(storedUser));
-      } else {
-        // Default authenticated demo user
-        const demoUser: UserProfile = {
-          id: 'user-demo-1',
-          name: 'Rohit Sharma',
-          email: 'rohit@example.com',
-          phone: '+91 98765 43210',
-          avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
-          addresses: [
-            {
-              id: 'addr-1',
-              name: 'Rohit Sharma',
-              phone: '+91 98765 43210',
-              street: 'Flat 402, Signature Towers, High Street',
-              city: 'Mumbai',
-              state: 'Maharashtra',
-              pincode: '400001',
-              landmark: 'Near Oberoi Mall',
-              isDefault: true,
-              type: 'home',
-            },
-          ],
-        };
-        setUser(demoUser);
-        localStorage.setItem(LOCAL_STORAGE_PREFIX + 'user', JSON.stringify(demoUser));
-      }
-
-      const storedReviews = localStorage.getItem(LOCAL_STORAGE_PREFIX + 'reviews');
-      if (storedReviews) setReviews(JSON.parse(storedReviews));
-
-      const storedCoupons = localStorage.getItem(LOCAL_STORAGE_PREFIX + 'coupons');
-      if (storedCoupons) setCoupons(JSON.parse(storedCoupons));
-    } catch (e) {
-      console.warn('LocalStorage hydration error:', e);
-    }
-  }, []);
-
-  // Sync state changes to localStorage
-  useEffect(() => {
-    try {
-      localStorage.setItem(LOCAL_STORAGE_PREFIX + 'products', JSON.stringify(products));
-    } catch (e) {}
-  }, [products]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(LOCAL_STORAGE_PREFIX + 'cart', JSON.stringify(cart));
-    } catch (e) {}
-  }, [cart]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(LOCAL_STORAGE_PREFIX + 'wishlist', JSON.stringify(wishlist));
-    } catch (e) {}
-  }, [wishlist]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(LOCAL_STORAGE_PREFIX + 'orders', JSON.stringify(orders));
-    } catch (e) {}
-  }, [orders]);
-
-  useEffect(() => {
-    try {
-      if (user) {
-        localStorage.setItem(LOCAL_STORAGE_PREFIX + 'user', JSON.stringify(user));
-      } else {
-        localStorage.removeItem(LOCAL_STORAGE_PREFIX + 'user');
-      }
-    } catch (e) {}
-  }, [user]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(LOCAL_STORAGE_PREFIX + 'reviews', JSON.stringify(reviews));
-    } catch (e) {}
-  }, [reviews]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(LOCAL_STORAGE_PREFIX + 'coupons', JSON.stringify(coupons));
-    } catch (e) {}
-  }, [coupons]);
 
   // Toast notifier
   const showToast = (message: string, type: 'success' | 'error' | 'info' = 'success') => {
@@ -294,6 +140,83 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setToasts((prev) => prev.filter((t) => t.id !== id));
   };
 
+  // Load all remote data from Supabase on mount
+  useEffect(() => {
+    const client = supabase;
+    if (!isSupabaseConfigured() || !client) return;
+
+    const loadRemoteData = async () => {
+      const [productsRes, categoriesRes, couponsRes, reviewsRes, bannersRes, ordersRes] =
+        await Promise.all([
+          client.from('products').select('*').order('created_at', { ascending: false }),
+          client.from('categories').select('*'),
+          client.from('coupons').select('*'),
+          client.from('reviews').select('*').order('created_at', { ascending: false }),
+          client.from('banners').select('*'),
+          client.from('orders').select('*').order('created_at', { ascending: false }),
+        ]);
+
+      if (productsRes.error) console.error('Failed to load products:', productsRes.error);
+      else setProducts((productsRes.data ?? []).map(productFromRow));
+
+      if (categoriesRes.error) console.error('Failed to load categories:', categoriesRes.error);
+      else setCategories((categoriesRes.data ?? []).map(categoryFromRow));
+
+      if (couponsRes.error) console.error('Failed to load coupons:', couponsRes.error);
+      else setCoupons((couponsRes.data ?? []).map(couponFromRow));
+
+      if (reviewsRes.error) console.error('Failed to load reviews:', reviewsRes.error);
+      else setReviews((reviewsRes.data ?? []).map(reviewFromRow));
+
+      if (bannersRes.error) console.error('Failed to load banners:', bannersRes.error);
+      else setBanners((bannersRes.data ?? []).map(bannerFromRow));
+
+      if (ordersRes.error) console.error('Failed to load orders:', ordersRes.error);
+      else setOrders((ordersRes.data ?? []).map(orderFromRow));
+    };
+
+    loadRemoteData();
+  }, []);
+
+  // Hydrate client-only state from localStorage on mount
+  useEffect(() => {
+    try {
+      const storedCart = localStorage.getItem(LOCAL_STORAGE_PREFIX + 'cart');
+      if (storedCart) setCart(JSON.parse(storedCart));
+
+      const storedWishlist = localStorage.getItem(LOCAL_STORAGE_PREFIX + 'wishlist');
+      if (storedWishlist) setWishlist(JSON.parse(storedWishlist));
+
+      const storedUser = localStorage.getItem(LOCAL_STORAGE_PREFIX + 'user');
+      if (storedUser) setUser(JSON.parse(storedUser));
+    } catch (e) {
+      console.warn('LocalStorage hydration error:', e);
+    }
+  }, []);
+
+  // Sync client-only state to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem(LOCAL_STORAGE_PREFIX + 'cart', JSON.stringify(cart));
+    } catch (e) {}
+  }, [cart]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LOCAL_STORAGE_PREFIX + 'wishlist', JSON.stringify(wishlist));
+    } catch (e) {}
+  }, [wishlist]);
+
+  useEffect(() => {
+    try {
+      if (user) {
+        localStorage.setItem(LOCAL_STORAGE_PREFIX + 'user', JSON.stringify(user));
+      } else {
+        localStorage.removeItem(LOCAL_STORAGE_PREFIX + 'user');
+      }
+    } catch (e) {}
+  }, [user]);
+
   // Products CRUD
   const addProduct = (newProdData: Omit<Product, 'id' | 'createdAt'>): Product => {
     const id = 'prod-' + Date.now();
@@ -303,6 +226,22 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       createdAt: new Date().toISOString().split('T')[0],
     };
     setProducts((prev) => [createdProd, ...prev]);
+
+    if (supabase) {
+      supabase
+        .from('products')
+        .insert({
+          ...productToRow(createdProd),
+          created_at: new Date().toISOString(),
+        })
+        .then(({ error }) => {
+          if (error) {
+            console.error('Failed to save product:', error);
+            showToast('Failed to save product to database', 'error');
+          }
+        });
+    }
+
     showToast(`Product "${createdProd.name}" created successfully`, 'success');
     return createdProd;
   };
@@ -311,11 +250,39 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setProducts((prev) =>
       prev.map((p) => (p.id === id ? { ...p, ...updated } : p))
     );
+
+    if (supabase) {
+      supabase
+        .from('products')
+        .update(productToRow(updated))
+        .eq('id', id)
+        .then(({ error }) => {
+          if (error) {
+            console.error('Failed to update product:', error);
+            showToast('Failed to update product in database', 'error');
+          }
+        });
+    }
+
     showToast('Product updated successfully', 'success');
   };
 
   const deleteProduct = (id: string) => {
     setProducts((prev) => prev.filter((p) => p.id !== id));
+
+    if (supabase) {
+      supabase
+        .from('products')
+        .delete()
+        .eq('id', id)
+        .then(({ error }) => {
+          if (error) {
+            console.error('Failed to delete product:', error);
+            showToast('Failed to delete product from database', 'error');
+          }
+        });
+    }
+
     showToast('Product removed', 'info');
   };
 
@@ -332,6 +299,19 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const id = 'cat-' + Date.now();
     const newCat = { ...categoryData, id };
     setCategories((prev) => [...prev, newCat]);
+
+    if (supabase) {
+      supabase
+        .from('categories')
+        .insert({ ...categoryToRow(newCat), created_at: new Date().toISOString() })
+        .then(({ error }) => {
+          if (error) {
+            console.error('Failed to save category:', error);
+            showToast('Failed to save category to database', 'error');
+          }
+        });
+    }
+
     showToast(`Category "${newCat.name}" added`, 'success');
     return newCat;
   };
@@ -340,11 +320,39 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setCategories((prev) =>
       prev.map((c) => (c.id === id ? { ...c, ...updated } : c))
     );
+
+    if (supabase) {
+      supabase
+        .from('categories')
+        .update(categoryToRow(updated))
+        .eq('id', id)
+        .then(({ error }) => {
+          if (error) {
+            console.error('Failed to update category:', error);
+            showToast('Failed to update category in database', 'error');
+          }
+        });
+    }
+
     showToast('Category updated', 'success');
   };
 
   const deleteCategory = (id: string) => {
     setCategories((prev) => prev.filter((c) => c.id !== id));
+
+    if (supabase) {
+      supabase
+        .from('categories')
+        .delete()
+        .eq('id', id)
+        .then(({ error }) => {
+          if (error) {
+            console.error('Failed to delete category:', error);
+            showToast('Failed to delete category from database', 'error');
+          }
+        });
+    }
+
     showToast('Category removed', 'info');
   };
 
@@ -466,12 +474,39 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const addCoupon = (coupon: Coupon) => {
     setCoupons((prev) => [...prev.filter((c) => c.code !== coupon.code), coupon]);
+
+    if (supabase) {
+      supabase
+        .from('coupons')
+        .upsert(couponToRow(coupon))
+        .then(({ error }) => {
+          if (error) {
+            console.error('Failed to save coupon:', error);
+            showToast('Failed to save coupon to database', 'error');
+          }
+        });
+    }
+
     showToast(`Coupon ${coupon.code} created`, 'success');
   };
 
   const deleteCoupon = (code: string) => {
     setCoupons((prev) => prev.filter((c) => c.code !== code));
     if (appliedCoupon?.code === code) setAppliedCoupon(null);
+
+    if (supabase) {
+      supabase
+        .from('coupons')
+        .delete()
+        .eq('code', code)
+        .then(({ error }) => {
+          if (error) {
+            console.error('Failed to delete coupon:', error);
+            showToast('Failed to delete coupon from database', 'error');
+          }
+        });
+    }
+
     showToast('Coupon deleted', 'info');
   };
 
@@ -496,6 +531,19 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
 
     setOrders((prev) => [newOrder, ...prev]);
+
+    if (supabase) {
+      supabase
+        .from('orders')
+        .insert(orderToRow(newOrder))
+        .then(({ error }) => {
+          if (error) {
+            console.error('Failed to save order:', error);
+            showToast('Failed to save order to database', 'error');
+          }
+        });
+    }
+
     clearCart();
     return newOrder;
   };
@@ -504,6 +552,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setOrders((prev) =>
       prev.map((o) => (o.id === orderId ? { ...o, orderStatus: status } : o))
     );
+
+    if (supabase) {
+      supabase
+        .from('orders')
+        .update({ order_status: status })
+        .eq('id', orderId)
+        .then(({ error }) => {
+          if (error) {
+            console.error('Failed to update order status:', error);
+            showToast('Failed to update order in database', 'error');
+          }
+        });
+    }
+
     showToast(`Order status updated to ${status}`, 'success');
   };
 
@@ -520,6 +582,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       createdAt: new Date().toISOString().split('T')[0],
     };
     setReviews((prev) => [newRev, ...prev]);
+
+    if (supabase) {
+      supabase
+        .from('reviews')
+        .insert(reviewToRow(newRev))
+        .then(({ error }) => {
+          if (error) {
+            console.error('Failed to save review:', error);
+            showToast('Failed to save review to database', 'error');
+          }
+        });
+    }
 
     // Recalculate product rating
     const prodReviews = [...reviews.filter((r) => r.productId === reviewData.productId), newRev];
@@ -541,6 +615,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setBanners((prev) =>
       prev.map((b) => (b.id === id ? { ...b, ...bannerData } : b))
     );
+
+    if (supabase) {
+      supabase
+        .from('banners')
+        .update(bannerToRow(bannerData))
+        .eq('id', id)
+        .then(({ error }) => {
+          if (error) {
+            console.error('Failed to update banner:', error);
+            showToast('Failed to update banner in database', 'error');
+          }
+        });
+    }
+
     showToast('Banner updated', 'success');
   };
 

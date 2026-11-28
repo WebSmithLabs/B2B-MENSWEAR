@@ -238,6 +238,15 @@ function AccountContent() {
   // Wishlist products
   const wishlistProducts = products.filter((p) => wishlist.includes(p.id));
 
+  // Orders belonging to the logged-in customer (matched by checkout email)
+  const userOrders = orders.filter(
+    (o) => o.customer?.email && o.customer.email.toLowerCase() === user.email.toLowerCase()
+  );
+
+  const ORDER_STATUS_FLOW = ['Processing', 'Confirmed', 'Shipped', 'Out for Delivery', 'Delivered'];
+
+  const getStatusStepIndex = (status: Order['orderStatus']) => ORDER_STATUS_FLOW.indexOf(status);
+
   // Tracking step helper
   const trackingSteps = [
     { title: 'Order Confirmed', desc: 'Garments verified & payment captured' },
@@ -345,21 +354,21 @@ function AccountContent() {
               <div>
                 <div className="flex justify-between items-center mb-6 pb-4 border-b border-neutral-200">
                   <h2 className="text-base font-black uppercase tracking-tight text-brand-black">
-                    Your Order History ({orders.length})
+                    Your Order History ({userOrders.length})
                   </h2>
                   <Link href="/shop" className="text-xs font-bold uppercase text-brand-red hover:underline">
                     New Purchase &rarr;
                   </Link>
                 </div>
 
-                {orders.length === 0 ? (
+                {userOrders.length === 0 ? (
                   <div className="text-center py-12 text-neutral-400">
                     <Package className="w-12 h-12 mx-auto mb-3 text-neutral-300" />
                     <p className="text-xs">No orders placed yet.</p>
                   </div>
                 ) : (
                   <div className="space-y-6">
-                    {orders.map((order) => (
+                    {userOrders.map((order) => (
                       <div key={order.id} className="border border-neutral-200 overflow-hidden shadow-sm">
                         {/* Order Header Bar */}
                         <div className="bg-neutral-50 p-4 border-b border-neutral-200 flex flex-wrap items-center justify-between gap-4 text-xs">
@@ -384,8 +393,10 @@ function AccountContent() {
                             <span className={`px-2.5 py-1 text-[10px] uppercase font-bold tracking-wider ${
                               order.orderStatus === 'Delivered'
                                 ? 'bg-green-100 text-green-800'
-                                : order.orderStatus === 'Shipped'
+                                : order.orderStatus === 'Shipped' || order.orderStatus === 'Out for Delivery'
                                 ? 'bg-blue-100 text-blue-800'
+                                : order.orderStatus === 'Cancelled'
+                                ? 'bg-red-100 text-red-800'
                                 : 'bg-amber-100 text-amber-800'
                             }`}>
                               {order.orderStatus}
@@ -612,20 +623,30 @@ function AccountContent() {
 
             {/* Stepper Timeline */}
             <div className="space-y-6 relative pl-6 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-brand-red">
-              {trackingSteps.map((step, idx) => {
-                const isCompleted = idx <= (trackingOrder.orderStatus === 'Delivered' ? 4 : trackingOrder.orderStatus === 'Shipped' ? 2 : 1);
-                return (
-                  <div key={idx} className="relative">
-                    <span className={`absolute -left-6 top-0.5 w-4 h-4 rounded-full border-2 border-white flex items-center justify-center ${
-                      isCompleted ? 'bg-brand-red' : 'bg-neutral-300'
-                    }`} />
-                    <h4 className={`text-xs font-bold uppercase tracking-wide ${isCompleted ? 'text-brand-black' : 'text-neutral-400'}`}>
-                      {step.title}
-                    </h4>
-                    <p className="text-[11px] text-neutral-500">{step.desc}</p>
-                  </div>
-                );
-              })}
+              {trackingOrder.orderStatus === 'Cancelled' ? (
+                <div className="p-4 bg-red-50 border border-red-200 text-xs text-red-800">
+                  This order has been cancelled. Please contact support for refunds or re-ordering.
+                </div>
+              ) : (
+                <div className="space-y-6 relative pl-6 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-brand-red">
+                  {trackingSteps.map((step, idx) => {
+                    const isCompleted = idx <= getStatusStepIndex(trackingOrder.orderStatus);
+                    const isCurrent = idx === getStatusStepIndex(trackingOrder.orderStatus);
+                    return (
+                      <div key={idx} className="relative">
+                        <span className={`absolute -left-6 top-0.5 w-4 h-4 rounded-full border-2 border-white flex items-center justify-center ${
+                          isCompleted ? 'bg-brand-red' : 'bg-neutral-300'
+                        }`} />
+                        <h4 className={`text-xs font-bold uppercase tracking-wide ${isCompleted ? 'text-brand-black' : 'text-neutral-400'}`}>
+                          {step.title}
+                          {isCurrent && <span className="ml-2 text-[9px] text-brand-red normal-case">(current)</span>}
+                        </h4>
+                        <p className="text-[11px] text-neutral-500">{step.desc}</p>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             <button

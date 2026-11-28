@@ -5,26 +5,29 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useStore } from '@/context/StoreContext';
 import { Product, Category, Coupon, Banner, Order } from '@/types';
-import { 
-  BarChart3, 
-  Package, 
-  ShoppingBag, 
-  Users, 
-  Tag, 
-  Image as ImageIcon, 
-  Plus, 
-  Edit2, 
-  Trash2, 
-  Check, 
-  X, 
-  Search, 
-  TrendingUp, 
-  ArrowUpRight, 
-  DollarSign, 
-  Filter, 
-  ShieldAlert, 
-  Eye, 
-  CheckCircle2 
+import { supabase, isSupabaseConfigured } from '@/lib/supabase';
+import {
+  BarChart3,
+  Package,
+  ShoppingBag,
+  Users,
+  Tag,
+  Image as ImageIcon,
+  ImagePlus,
+  Loader2,
+  Plus,
+  Edit2,
+  Trash2,
+  Check,
+  X,
+  Search,
+  TrendingUp,
+  ArrowUpRight,
+  DollarSign,
+  Filter,
+  ShieldAlert,
+  Eye,
+  CheckCircle2
 } from 'lucide-react';
 
 export default function AdminPage() {
@@ -71,6 +74,7 @@ export default function AdminPage() {
   const [prodIsNew, setProdIsNew] = useState(true);
   const [prodIsBestSeller, setProdIsBestSeller] = useState(false);
   const [prodIsFeatured, setProdIsFeatured] = useState(true);
+  const [isUploadingImages, setIsUploadingImages] = useState(false);
 
   // Category Modal
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
@@ -88,6 +92,44 @@ export default function AdminPage() {
   const [couponMinSpend, setCouponMinSpend] = useState(999);
   const [couponDesc, setCouponDesc] = useState('');
   const [couponExpiry, setCouponExpiry] = useState('2027-12-31');
+
+  const handleProductImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    if (!isSupabaseConfigured() || !supabase) {
+      showToast('Supabase storage is not configured', 'error');
+      e.target.value = '';
+      return;
+    }
+
+    setIsUploadingImages(true);
+    try {
+      const uploadedUrls: string[] = [];
+      for (const file of Array.from(files)) {
+        const ext = file.name.split('.').pop() || 'jpg';
+        const path = `products/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        const { error } = await supabase.storage
+          .from('product-images')
+          .upload(path, file, { upsert: false });
+        if (error) throw error;
+        const { data } = supabase.storage.from('product-images').getPublicUrl(path);
+        uploadedUrls.push(data.publicUrl);
+      }
+
+      setProdImages((prev) => {
+        const existing = prev.split(',').map((s) => s.trim()).filter(Boolean);
+        return [...existing, ...uploadedUrls].join(', ');
+      });
+      showToast(`${uploadedUrls.length} photo(s) uploaded to Supabase Storage`, 'success');
+    } catch (err: any) {
+      console.error('Image upload failed:', err);
+      showToast(err?.message || 'Image upload failed', 'error');
+    } finally {
+      setIsUploadingImages(false);
+      e.target.value = '';
+    }
+  };
 
   // Open Edit Product Modal
   const handleEditProduct = (p: Product) => {
@@ -120,7 +162,7 @@ export default function AdminPage() {
     setProdOriginalPrice(2499);
     setProdDiscount(40);
     setProdStock(25);
-    setProdImages('https://images.unsplash.com/photo-1521572267360-ee0c2909d518?auto=format&fit=crop&w=800&q=80');
+    setProdImages('');
     setProdSizes('S, M, L, XL');
     setProdIsNew(true);
     setProdIsBestSeller(false);
@@ -585,7 +627,7 @@ export default function AdminPage() {
                           <Image src={p.images[0]} alt={p.name} fill className="object-cover" />
                         </div>
                         <div>
-                          <span className="font-bold uppercase text-brand-black block truncate max-w-xs">{p.name}</span>
+                          <span className="font-normal uppercase text-brand-black block truncate max-w-xs">{p.name}</span>
                           <span className="text-[10px] text-neutral-400 font-mono">{p.fabric}</span>
                         </div>
                       </td>
@@ -950,14 +992,45 @@ export default function AdminPage() {
               </div>
 
               <div>
-                <label className="font-bold uppercase text-brand-black block mb-1">Image URLs (Comma separated)</label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="font-bold uppercase text-brand-black">Product Photos</label>
+                  <label
+                    className={`flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 border border-brand-black cursor-pointer transition-colors ${
+                      isUploadingImages ? 'opacity-50 pointer-events-none' : 'hover:bg-brand-black hover:text-white'
+                    }`}
+                  >
+                    {isUploadingImages ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <ImagePlus className="w-3.5 h-3.5" />
+                    )}
+                    {isUploadingImages ? 'Uploading...' : 'Upload Photos'}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                      multiple
+                      className="hidden"
+                      onChange={handleProductImageUpload}
+                      disabled={isUploadingImages}
+                    />
+                  </label>
+                </div>
                 <input
                   type="text"
                   value={prodImages}
                   onChange={(e) => setProdImages(e.target.value)}
-                  placeholder="https://images.unsplash.com/..."
+                  placeholder="https://images.unsplash.com/... or upload photos above"
                   className="w-full border p-2.5 bg-neutral-50 focus:border-brand-black font-mono text-[11px]"
                 />
+                {prodImages.split(',').map((s) => s.trim()).filter(Boolean).length > 0 && (
+                  <div className="flex gap-2 mt-2 overflow-x-auto">
+                    {prodImages.split(',').map((s) => s.trim()).filter(Boolean).map((url, idx) => (
+                      <div key={idx} className="relative w-14 h-14 shrink-0 border border-neutral-200 bg-neutral-100">
+                        <Image src={url} alt={`Product photo ${idx + 1}`} fill className="object-cover" />
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div>

@@ -7,3 +7,4 @@ out/
 .wrangler
 .env*
 .DS_Store
+*.tsbuildinfo

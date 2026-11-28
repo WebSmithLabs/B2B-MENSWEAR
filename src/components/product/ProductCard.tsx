@@ -121,7 +121,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
 
           {/* Title */}
           <Link href={`/shop/${product.slug}`} className="block group-hover:text-brand-red transition-colors">
-            <h3 className="text-sm font-bold text-brand-black uppercase tracking-tight line-clamp-1">
+            <h3 className="text-sm font-normal text-brand-black uppercase tracking-tight line-clamp-1">
               {product.name}
             </h3>
           </Link>
