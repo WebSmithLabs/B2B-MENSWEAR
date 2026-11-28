@@ -2,5 +2,8 @@ node_modules
 node_modules/
 .next
 .next/
+out
+out/
+.wrangler
 .env*
 .DS_Store
