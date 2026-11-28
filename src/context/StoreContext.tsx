@@ -75,11 +75,15 @@ interface StoreContextType {
   // Banners
   banners: Banner[];
   updateBanner: (id: string, banner: Partial<Banner>) => void;
+  addBanner: (banner: Omit<Banner, 'id'>) => Banner;
+  deleteBanner: (id: string) => void;
 
-  // User & Auth
+  // User & Auth (Supabase Auth)
   user: UserProfile | null;
-  login: (email: string, name?: string) => void;
-  logout: () => void;
+  login: (email: string, password: string) => Promise<{ success: boolean; message: string }>;
+  register: (email: string, password: string, name: string, phone?: string) => Promise<{ success: boolean; message: string }>;
+  loginWithOAuth: (provider: 'google') => Promise<{ success: boolean; message: string }>;
+  logout: () => Promise<void>;
   updateProfile: (profile: Partial<UserProfile>) => void;
   addAddress: (address: Omit<CustomerAddress, 'id'>) => void;
   removeAddress: (id: string) => void;
@@ -186,12 +190,45 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       const storedWishlist = localStorage.getItem(LOCAL_STORAGE_PREFIX + 'wishlist');
       if (storedWishlist) setWishlist(JSON.parse(storedWishlist));
-
-      const storedUser = localStorage.getItem(LOCAL_STORAGE_PREFIX + 'user');
-      if (storedUser) setUser(JSON.parse(storedUser));
     } catch (e) {
       console.warn('LocalStorage hydration error:', e);
     }
+  }, []);
+
+  // Supabase Auth: restore session and keep `user` in sync
+  useEffect(() => {
+    if (!isSupabaseConfigured() || !supabase) return;
+
+    const applyAuthUser = (authUser: any) => {
+      if (!authUser) {
+        setUser(null);
+        return;
+      }
+      let stored: any = null;
+      try {
+        stored = JSON.parse(localStorage.getItem(LOCAL_STORAGE_PREFIX + 'profile_' + authUser.id) || 'null');
+      } catch (e) {}
+      setUser({
+        id: authUser.id,
+        email: authUser.email || '',
+        name:
+          stored?.name ||
+          authUser.user_metadata?.full_name ||
+          authUser.user_metadata?.name ||
+          (authUser.email ? authUser.email.split('@')[0] : 'Customer'),
+        phone: stored?.phone || authUser.user_metadata?.phone || '',
+        avatar: authUser.user_metadata?.avatar_url || stored?.avatar,
+        addresses: Array.isArray(stored?.addresses) ? stored.addresses : [],
+      });
+    };
+
+    supabase.auth.getSession().then(({ data }) => applyAuthUser(data.session?.user ?? null));
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      applyAuthUser(session?.user ?? null);
+    });
+
+    return () => sub.subscription.unsubscribe();
   }, []);
 
   // Sync client-only state to localStorage
@@ -210,9 +247,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     try {
       if (user) {
-        localStorage.setItem(LOCAL_STORAGE_PREFIX + 'user', JSON.stringify(user));
-      } else {
-        localStorage.removeItem(LOCAL_STORAGE_PREFIX + 'user');
+        // Persist profile extras (name/phone/addresses) per Supabase auth user
+        localStorage.setItem(
+          LOCAL_STORAGE_PREFIX + 'profile_' + user.id,
+          JSON.stringify({
+            name: user.name,
+            phone: user.phone,
+            avatar: user.avatar,
+            addresses: user.addresses,
+          })
+        );
       }
     } catch (e) {}
   }, [user]);
@@ -632,25 +676,101 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     showToast('Banner updated', 'success');
   };
 
-  // Auth & Profile
-  const login = (email: string, name = 'Valued Customer') => {
-    const existing = user?.email === email ? user : null;
-    if (existing) {
-      setUser(existing);
-    } else {
-      const newUser: UserProfile = {
-        id: 'user-' + Date.now(),
-        email,
-        name: name || email.split('@')[0],
-        phone: '+91 98765 00000',
-        addresses: [],
-      };
-      setUser(newUser);
+  const addBanner = (bannerData: Omit<Banner, 'id'>): Banner => {
+    const id = 'banner-' + Date.now();
+    const newBanner = { ...bannerData, id };
+    setBanners((prev) => [...prev, newBanner]);
+
+    if (supabase) {
+      supabase
+        .from('banners')
+        .insert({ ...bannerToRow(newBanner), created_at: new Date().toISOString() })
+        .then(({ error }) => {
+          if (error) {
+            console.error('Failed to save banner:', error);
+            showToast('Failed to save banner to database', 'error');
+          }
+        });
     }
-    showToast(`Welcome back, ${name}!`, 'success');
+
+    showToast('Banner added', 'success');
+    return newBanner;
   };
 
-  const logout = () => {
+  const deleteBanner = (id: string) => {
+    setBanners((prev) => prev.filter((b) => b.id !== id));
+
+    if (supabase) {
+      supabase
+        .from('banners')
+        .delete()
+        .eq('id', id)
+        .then(({ error }) => {
+          if (error) {
+            console.error('Failed to delete banner:', error);
+            showToast('Failed to delete banner from database', 'error');
+          }
+        });
+    }
+
+    showToast('Banner removed', 'info');
+  };
+
+  // Auth & Profile (Supabase Auth)
+  const login = async (email: string, password: string): Promise<{ success: boolean; message: string }> => {
+    if (!isSupabaseConfigured() || !supabase) {
+      return { success: false, message: 'Authentication is not configured' };
+    }
+    const { error } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password,
+    });
+    if (error) return { success: false, message: error.message };
+    return { success: true, message: 'Signed in successfully' };
+  };
+
+  const register = async (
+    email: string,
+    password: string,
+    name: string,
+    phone?: string
+  ): Promise<{ success: boolean; message: string }> => {
+    if (!isSupabaseConfigured() || !supabase) {
+      return { success: false, message: 'Authentication is not configured' };
+    }
+    const { data, error } = await supabase.auth.signUp({
+      email: email.trim(),
+      password,
+      options: {
+        data: { full_name: name, phone: phone || '' },
+        emailRedirectTo: typeof window !== 'undefined' ? window.location.origin + '/account' : undefined,
+      },
+    });
+    if (error) return { success: false, message: error.message };
+    if (!data.session) {
+      return { success: true, message: 'Account created — please check your email to confirm, then sign in.' };
+    }
+    return { success: true, message: 'Account created successfully' };
+  };
+
+  const loginWithOAuth = async (
+    provider: 'google'
+  ): Promise<{ success: boolean; message: string }> => {
+    if (!isSupabaseConfigured() || !supabase) {
+      return { success: false, message: 'Authentication is not configured' };
+    }
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider,
+      options: {
+        redirectTo: typeof window !== 'undefined' ? window.location.origin + '/account' : undefined,
+      },
+    });
+    if (error) return { success: false, message: error.message };
+    return { success: true, message: 'Redirecting to provider...' };
+  };
+
+  const logout = async () => {
+    if (supabase) await supabase.auth.signOut();
     setUser(null);
     showToast('Logged out successfully', 'info');
   };
@@ -744,8 +864,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         getProductReviews,
         banners,
         updateBanner,
+        addBanner,
+        deleteBanner,
         user,
         login,
+        register,
+        loginWithOAuth,
         logout,
         updateProfile,
         addAddress,

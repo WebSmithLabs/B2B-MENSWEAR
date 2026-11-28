@@ -5,6 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useStore } from '@/context/StoreContext';
 import { ProductCard } from '@/components/product/ProductCard';
+import { Banner } from '@/types';
 import { 
   ArrowRight, 
   Sparkles, 
@@ -18,19 +19,37 @@ import {
   SlidersHorizontal 
 } from 'lucide-react';
 
+const DEFAULT_BANNER: Banner = {
+  id: 'default-hero',
+  title: 'STYLE THAT DEFINES YOU.',
+  subtitle: 'Discover precision-tailored menswear crafted from Supima cotton, Italian wool and Japanese denim.',
+  badge: 'NEW SEASON',
+  ctaText: 'Shop Now',
+  ctaLink: '/shop',
+  image: 'https://images.unsplash.com/photo-1489987707025-afc232f7ea0f?auto=format&fit=crop&w=1600&q=80',
+  isActive: true,
+};
+
 export default function HomePage() {
   const { products, categories, banners } = useStore();
   const [currentBannerIndex, setCurrentBannerIndex] = useState(0);
 
+  // Only active banners rotate; fall back to a default hero when none exist
+  const displayBanners =
+    banners.length > 0 ? banners.filter((b) => b.isActive) : [];
+  const heroSlides =
+    displayBanners.length > 0 ? displayBanners : [DEFAULT_BANNER];
+
   // Auto rotate banners every 7 seconds
   useEffect(() => {
+    if (heroSlides.length <= 1) return;
     const timer = setInterval(() => {
-      setCurrentBannerIndex((prev) => (prev + 1) % banners.length);
+      setCurrentBannerIndex((prev) => (prev + 1) % heroSlides.length);
     }, 7000);
     return () => clearInterval(timer);
-  }, [banners.length]);
+  }, [heroSlides.length]);
 
-  const activeBanner = banners[currentBannerIndex] || banners[0];
+  const activeBanner = heroSlides[currentBannerIndex] || heroSlides[0];
 
   const newArrivals = products.filter((p) => p.isNew).slice(0, 4);
   const bestSellers = products.filter((p) => p.isBestSeller).slice(0, 4);
@@ -54,7 +73,7 @@ export default function HomePage() {
     <div className="bg-white">
       {/* 1. HERO BANNER SECTION */}
       <section className="relative w-full h-[68svh] min-h-[420px] max-h-[700px] sm:h-[82vh] sm:min-h-[580px] sm:max-h-[850px] bg-neutral-900 overflow-hidden">
-        {banners.map((banner, idx) => (
+        {heroSlides.map((banner, idx) => (
           <div
             key={banner.id}
             className={`absolute inset-0 transition-opacity duration-1000 ease-in-out ${
@@ -115,7 +134,7 @@ export default function HomePage() {
 
         {/* Carousel Slide Indicators */}
         <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-20 flex gap-2">
-          {banners.map((_, idx) => (
+          {heroSlides.map((_, idx) => (
             <button
               key={idx}
               onClick={() => setCurrentBannerIndex(idx)}

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useStore } from '@/context/StoreContext';
 import { Product, Category, Coupon, Banner, Order } from '@/types';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
+import { uploadImageToStorage } from '@/lib/storage';
 import {
   BarChart3,
   Package,
@@ -48,7 +49,9 @@ export default function AdminPage() {
     addCoupon, 
     deleteCoupon, 
     banners, 
-    updateBanner, 
+    updateBanner,
+    addBanner,
+    deleteBanner, 
     formatPrice,
     showToast 
   } = useStore();
@@ -77,6 +80,17 @@ export default function AdminPage() {
   const [prodIsBestSeller, setProdIsBestSeller] = useState(false);
   const [prodIsFeatured, setProdIsFeatured] = useState(true);
   const [isUploadingImages, setIsUploadingImages] = useState(false);
+
+  // Banner Modal
+  const [isBannerModalOpen, setIsBannerModalOpen] = useState(false);
+  const [banTitle, setBanTitle] = useState('');
+  const [banSubtitle, setBanSubtitle] = useState('');
+  const [banBadge, setBanBadge] = useState('');
+  const [banCtaText, setBanCtaText] = useState('Shop Now');
+  const [banCtaLink, setBanCtaLink] = useState('/shop');
+  const [banImage, setBanImage] = useState('');
+  const [banIsActive, setBanIsActive] = useState(true);
+  const [isUploadingBannerImage, setIsUploadingBannerImage] = useState(false);
 
   // Category Modal
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
@@ -131,6 +145,48 @@ export default function AdminPage() {
       setIsUploadingImages(false);
       e.target.value = '';
     }
+  };
+
+  const handleBannerImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setIsUploadingBannerImage(true);
+    try {
+      const url = await uploadImageToStorage(file, 'banners');
+      setBanImage(url);
+      showToast('Banner image uploaded', 'success');
+    } catch (err: any) {
+      console.error('Banner image upload failed:', err);
+      showToast(err?.message || 'Image upload failed', 'error');
+    } finally {
+      setIsUploadingBannerImage(false);
+    }
+  };
+
+  const handleSaveBanner = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!banTitle || !banImage) {
+      showToast('Banner title and image are required', 'error');
+      return;
+    }
+    addBanner({
+      title: banTitle,
+      subtitle: banSubtitle || 'Discover the new season collection.',
+      badge: banBadge || undefined,
+      ctaText: banCtaText || 'Shop Now',
+      ctaLink: banCtaLink || '/shop',
+      image: banImage,
+      isActive: banIsActive,
+    });
+    setIsBannerModalOpen(false);
+    setBanTitle('');
+    setBanSubtitle('');
+    setBanBadge('');
+    setBanCtaText('Shop Now');
+    setBanCtaLink('/shop');
+    setBanImage('');
+    setBanIsActive(true);
   };
 
   // Open Edit Product Modal
@@ -1006,34 +1062,208 @@ export default function AdminPage() {
         {/* TAB 6: HERO BANNERS MANAGEMENT */}
         {activeTab === 'banners' && (
           <div className="space-y-6 animate-fade-in">
-            <div className="bg-white p-4 border border-neutral-200">
+            <div className="bg-white p-4 border border-neutral-200 flex justify-between items-center">
               <h3 className="text-sm font-bold uppercase tracking-wider text-brand-black">
                 Homepage Hero Banners ({banners.length})
               </h3>
+              <button
+                onClick={() => setIsBannerModalOpen(true)}
+                className="btn-red py-2 px-4 text-xs font-bold uppercase flex items-center gap-1.5"
+              >
+                <Plus className="w-4 h-4" /> Add Banner
+              </button>
             </div>
 
-            <div className="space-y-6">
-              {banners.map((banner) => (
-                <div key={banner.id} className="bg-white border border-neutral-200 p-6 shadow-sm grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
-                  <div className="md:col-span-5 relative aspect-[16/9] bg-neutral-100 overflow-hidden border">
-                    <Image src={banner.image} alt={banner.title} fill className="object-cover" />
-                  </div>
-                  <div className="md:col-span-7 space-y-2 text-xs">
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-brand-red block">
-                      {banner.badge}
-                    </span>
-                    <h4 className="text-lg font-black uppercase text-brand-black font-display">{banner.title}</h4>
-                    <p className="text-neutral-600 leading-relaxed">{banner.subtitle}</p>
-                    <div className="pt-2 text-neutral-500">
-                      CTA Link: <strong className="text-brand-black font-mono">{banner.ctaLink}</strong> ({banner.ctaText})
+            {banners.length === 0 ? (
+              <div className="bg-white border border-neutral-200 p-10 text-center text-neutral-400 text-xs">
+                <ImageIcon className="w-10 h-10 mx-auto mb-3 text-neutral-300" />
+                <p>No hero banners yet. Add one to fill the homepage hero section.</p>
+              </div>
+            ) : (
+              <div className="space-y-6">
+                {banners.map((banner) => (
+                  <div key={banner.id} className={`bg-white border shadow-sm grid grid-cols-1 md:grid-cols-12 gap-6 items-center p-6 ${
+                    banner.isActive ? 'border-neutral-200' : 'border-neutral-300 opacity-60'
+                  }`}>
+                    <div className="md:col-span-5 relative aspect-[16/9] bg-neutral-100 overflow-hidden border">
+                      <Image src={banner.image} alt={banner.title} fill className="object-cover" />
+                    </div>
+                    <div className="md:col-span-7 space-y-2 text-xs">
+                      <span className="text-[10px] font-bold uppercase tracking-widest text-brand-red block">
+                        {banner.badge || 'NO BADGE'}
+                      </span>
+                      <h4 className="text-lg font-black uppercase text-brand-black font-display">{banner.title}</h4>
+                      <p className="text-neutral-600 leading-relaxed">{banner.subtitle}</p>
+                      <div className="pt-2 text-neutral-500">
+                        CTA Link: <strong className="text-brand-black font-mono">{banner.ctaLink}</strong> ({banner.ctaText})
+                      </div>
+                      <div className="pt-3 flex items-center gap-4 border-t border-neutral-100">
+                        <button
+                          onClick={() => updateBanner(banner.id, { isActive: !banner.isActive })}
+                          className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 border ${
+                            banner.isActive
+                              ? 'border-green-600 text-green-700 bg-green-50'
+                              : 'border-neutral-400 text-neutral-500 bg-neutral-100'
+                          }`}
+                        >
+                          {banner.isActive ? 'Active — Hide' : 'Hidden — Show'}
+                        </button>
+                        <button
+                          onClick={() => {
+                            if (confirm(`Delete banner "${banner.title}"?`)) {
+                              deleteBanner(banner.id);
+                            }
+                          }}
+                          className="text-[10px] font-bold uppercase tracking-wider text-brand-red hover:underline flex items-center gap-1"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Delete
+                        </button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
+
+      {/* BANNER ADD MODAL */}
+      {isBannerModalOpen && (
+        <div className="fixed inset-0 z-50 overflow-y-auto animate-fade-in flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setIsBannerModalOpen(false)} />
+          <div className="relative bg-white w-full max-w-xl p-6 sm:p-8 shadow-2xl border border-neutral-300 z-10 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-4 border-b border-neutral-200">
+              <h3 className="text-base font-black uppercase text-brand-black">Add Hero Banner</h3>
+              <button onClick={() => setIsBannerModalOpen(false)}>
+                <X className="w-5 h-5 text-neutral-400 hover:text-black" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveBanner} className="mt-4 space-y-4 text-xs">
+              <div>
+                <label className="font-bold uppercase text-brand-black block mb-1">Banner Headline *</label>
+                <input
+                  type="text"
+                  required
+                  value={banTitle}
+                  onChange={(e) => setBanTitle(e.target.value)}
+                  placeholder="E.g. New Season Edit 2026"
+                  className="w-full border p-2.5 bg-neutral-50 focus:border-brand-black"
+                />
+              </div>
+
+              <div>
+                <label className="font-bold uppercase text-brand-black block mb-1">Subtitle</label>
+                <input
+                  type="text"
+                  value={banSubtitle}
+                  onChange={(e) => setBanSubtitle(e.target.value)}
+                  placeholder="Short supporting line shown under the headline"
+                  className="w-full border p-2.5 bg-neutral-50 focus:border-brand-black"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold uppercase text-brand-black block mb-1">Badge Text</label>
+                  <input
+                    type="text"
+                    value={banBadge}
+                    onChange={(e) => setBanBadge(e.target.value)}
+                    placeholder="E.g. NEW SEASON"
+                    className="w-full border p-2.5 bg-neutral-50 focus:border-brand-black"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold uppercase text-brand-black block mb-1">CTA Button Text</label>
+                  <input
+                    type="text"
+                    value={banCtaText}
+                    onChange={(e) => setBanCtaText(e.target.value)}
+                    placeholder="Shop Now"
+                    className="w-full border p-2.5 bg-neutral-50 focus:border-brand-black"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="font-bold uppercase text-brand-black block mb-1">CTA Link</label>
+                <input
+                  type="text"
+                  value={banCtaLink}
+                  onChange={(e) => setBanCtaLink(e.target.value)}
+                  placeholder="/shop"
+                  className="w-full border p-2.5 bg-neutral-50 focus:border-brand-black font-mono"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="font-bold uppercase text-brand-black">Banner Image *</label>
+                  <label
+                    className={`flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 border border-brand-black cursor-pointer transition-colors ${
+                      isUploadingBannerImage ? 'opacity-50 pointer-events-none' : 'hover:bg-brand-black hover:text-white'
+                    }`}
+                  >
+                    {isUploadingBannerImage ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <ImagePlus className="w-3.5 h-3.5" />
+                    )}
+                    {isUploadingBannerImage ? 'Uploading...' : 'Upload Image'}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                      className="hidden"
+                      onChange={handleBannerImageUpload}
+                      disabled={isUploadingBannerImage}
+                    />
+                  </label>
+                </div>
+                <input
+                  type="text"
+                  value={banImage}
+                  onChange={(e) => setBanImage(e.target.value)}
+                  placeholder="https://images.unsplash.com/... or upload an image"
+                  className="w-full border p-2.5 bg-neutral-50 focus:border-brand-black font-mono text-[11px]"
+                />
+                {banImage && (
+                  <div className="relative w-full h-32 mt-2 border border-neutral-200 bg-neutral-100">
+                    <Image src={banImage} alt="Banner preview" fill className="object-cover" />
+                  </div>
+                )}
+              </div>
+
+              <label className="flex items-center gap-2 cursor-pointer font-bold">
+                <input
+                  type="checkbox"
+                  checked={banIsActive}
+                  onChange={(e) => setBanIsActive(e.target.checked)}
+                  className="accent-brand-red"
+                />
+                <span>Active (visible on homepage)</span>
+              </label>
+
+              <div className="pt-4 border-t border-neutral-200 flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setIsBannerModalOpen(false)}
+                  className="flex-1 btn-outline py-3 text-center"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 btn-red py-3 text-center font-bold uppercase"
+                >
+                  Save Banner
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* PRODUCT ADD/EDIT MODAL */}
       {isProductModalOpen && (

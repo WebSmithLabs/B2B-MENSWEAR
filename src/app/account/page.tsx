@@ -30,6 +30,8 @@ function AccountContent() {
   const { 
     user, 
     login, 
+    register,
+    loginWithOAuth,
     logout, 
     updateProfile, 
     addAddress, 
@@ -85,10 +87,41 @@ function AccountContent() {
     }
   }, [user]);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const [isAuthSubmitting, setIsAuthSubmitting] = useState(false);
+
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!authEmail) return;
-    login(authEmail, authName || authEmail.split('@')[0]);
+    if (!authEmail || isAuthSubmitting) return;
+    setIsAuthSubmitting(true);
+    try {
+      if (authMode === 'login') {
+        const res = await login(authEmail, authPassword);
+        if (res.success) {
+          showToast(res.message, 'success');
+          setAuthPassword('');
+        } else {
+          showToast(res.message, 'error');
+        }
+      } else {
+        const res = await register(authEmail, authPassword, authName, authPhone);
+        if (res.success) {
+          showToast(res.message, 'success');
+          setAuthPassword('');
+          if (res.message.includes('check your email')) {
+            setAuthMode('login');
+          }
+        } else {
+          showToast(res.message, 'error');
+        }
+      }
+    } finally {
+      setIsAuthSubmitting(false);
+    }
+  };
+
+  const handleOAuthLogin = async (provider: 'google') => {
+    const res = await loginWithOAuth(provider);
+    if (!res.success) showToast(res.message, 'error');
   };
 
   const handleSaveProfile = (e: React.FormEvent) => {
@@ -214,19 +247,30 @@ function AccountContent() {
 
             <button
               type="submit"
-              className="w-full btn-red py-3.5 uppercase font-bold tracking-wider mt-4"
+              disabled={isAuthSubmitting}
+              className="w-full btn-red py-3.5 uppercase font-bold tracking-wider mt-4 disabled:opacity-50"
             >
-              {authMode === 'login' ? 'Sign In to Account' : 'Create Gentleman Account'}
+              {isAuthSubmitting
+                ? 'Please wait...'
+                : authMode === 'login'
+                ? 'Sign In to Account'
+                : 'Create Gentleman Account'}
             </button>
 
-            {/* Quick Demo Login Preset */}
-            <div className="pt-4 border-t border-neutral-200 text-center">
+            {/* OAuth Providers (enable Google in Supabase Dashboard → Authentication → Providers) */}
+            <div className="pt-4">
+              <div className="flex items-center gap-3 mb-3">
+                <div className="flex-1 h-px bg-neutral-200" />
+                <span className="text-[10px] uppercase font-bold text-neutral-400 tracking-wider">Or continue with</span>
+                <div className="flex-1 h-px bg-neutral-200" />
+              </div>
               <button
                 type="button"
-                onClick={() => login('rohit@example.com', 'Rohit Sharma')}
-                className="text-[11px] text-neutral-500 hover:text-brand-red underline"
+                onClick={() => handleOAuthLogin('google')}
+                className="w-full border border-neutral-300 py-2.5 text-[11px] font-bold uppercase tracking-wider hover:border-brand-black transition-colors flex items-center justify-center gap-2"
               >
-                Instant 1-Click Demo Login as Rohit Sharma
+                <svg className="w-4 h-4" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.18a11 11 0 0 0 0 9.88l3.66-2.84z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15A11 11 0 0 0 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+                Google
               </button>
             </div>
           </form>
