@@ -194,7 +194,7 @@ export const Footer = () => {
         <div>
           &copy; {new Date().getFullYear()} B2B MENS WEAR. All rights reserved. Crafted for the modern gentleman.
         </div>
-        <div className="flex items-center space-x-3 text-neutral-400">
+        <div className="flex flex-wrap items-center justify-center sm:justify-end gap-x-3 gap-y-2 text-neutral-400">
           <span className="text-[10px] uppercase tracking-wider font-semibold">Payment Partners:</span>
           <span className="font-semibold text-neutral-300">Razorpay</span>
           <span>•</span>

@@ -29,7 +29,7 @@ export default function RootLayout({
       <body className="min-h-screen flex flex-col bg-white text-brand-black antialiased selection:bg-brand-red selection:text-white">
         <StoreProvider>
           <Navbar />
-          <main className="flex-grow">
+          <main className="flex-grow min-w-0 w-full">
             {children}
           </main>
           <Footer />

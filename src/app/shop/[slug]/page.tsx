@@ -353,7 +353,7 @@ export default function ProductDetailPage() {
                   value={pincode}
                   onChange={(e) => setPincode(e.target.value)}
                   placeholder="Enter 6-digit PIN code (e.g. 400001)"
-                  className="flex-1 border border-neutral-300 px-3 py-2 text-xs focus:outline-none focus:border-brand-black"
+                  className="min-w-0 flex-1 border border-neutral-300 px-3 py-2 text-xs focus:outline-none focus:border-brand-black"
                 />
                 <button
                   type="submit"

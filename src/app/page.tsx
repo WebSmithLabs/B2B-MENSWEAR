@@ -53,7 +53,7 @@ export default function HomePage() {
   return (
     <div className="bg-white">
       {/* 1. HERO BANNER SECTION */}
-      <section className="relative w-full h-[82vh] min-h-[580px] max-h-[850px] bg-neutral-900 overflow-hidden">
+      <section className="relative w-full h-[68svh] min-h-[420px] max-h-[700px] sm:h-[82vh] sm:min-h-[580px] sm:max-h-[850px] bg-neutral-900 overflow-hidden">
         {banners.map((banner, idx) => (
           <div
             key={banner.id}

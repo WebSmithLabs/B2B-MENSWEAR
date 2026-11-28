@@ -13,6 +13,10 @@
     @apply bg-white text-brand-black antialiased font-sans selection:bg-brand-red selection:text-white;
   }
 
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
   h1, h2, h3, h4, h5, h6 {
     @apply tracking-tight font-bold text-brand-black;
   }
@@ -66,4 +70,18 @@
 
 .btn-outline {
   @apply border-2 border-brand-black text-brand-black font-semibold px-6 py-3 transition-all duration-200 hover:bg-brand-black hover:text-white active:scale-[0.98] text-sm uppercase tracking-wider inline-flex items-center justify-center;
+}
+
+@media (max-width: 639px) {
+  input:not(:disabled),
+  select:not(:disabled),
+  textarea:not(:disabled) {
+    font-size: 16px;
+  }
+
+  .btn-red,
+  .btn-black,
+  .btn-outline {
+    min-height: 44px;
+  }
 }

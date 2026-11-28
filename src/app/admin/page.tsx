@@ -410,8 +410,8 @@ export default function AdminPage() {
                     { day: 'Sat', height: '100%', amount: '₹44,200' },
                     { day: 'Sun', height: '88%', amount: '₹36,500' },
                   ].map((bar, idx) => (
-                    <div key={idx} className="flex-1 flex flex-col items-center gap-2 h-full justify-end group">
-                      <span className="text-[10px] text-neutral-500 font-mono opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div key={idx} className="min-w-0 flex-1 flex flex-col items-center gap-2 h-full justify-end group">
+                      <span className="max-w-full truncate text-[10px] text-neutral-500 font-mono opacity-0 group-hover:opacity-100 transition-opacity">
                         {bar.amount}
                       </span>
                       <div

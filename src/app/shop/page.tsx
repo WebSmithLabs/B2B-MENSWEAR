@@ -177,7 +177,7 @@ function ShopContent() {
       {/* Main Content Layout */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Quick Filter Tabs & Mobile Filter Button */}
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-neutral-200">
+        <div className="flex flex-col gap-4 pb-6 border-b border-neutral-200 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           {/* Quick Pill Tabs */}
           <div className="flex flex-wrap gap-2 text-xs">
             <button
@@ -226,24 +226,24 @@ function ShopContent() {
           </div>
 
           {/* Right: Mobile Filter button & Sort dropdown */}
-          <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
+          <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center sm:justify-end">
             <button
               onClick={() => setMobileFilterOpen(true)}
-              className="lg:hidden flex items-center gap-2 border border-neutral-300 px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-brand-black hover:bg-neutral-50"
+              className="lg:hidden flex items-center justify-center gap-2 border border-neutral-300 px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-brand-black hover:bg-neutral-50 sm:justify-start"
             >
               <SlidersHorizontal className="w-4 h-4 text-brand-red" />
               <span>Filters {hasActiveFilters && '(Active)'}</span>
             </button>
 
             {/* Sort Dropdown */}
-            <div className="flex items-center gap-2 text-xs">
+            <div className="flex w-full min-w-0 items-center gap-2 text-xs sm:w-auto">
               <span className="text-neutral-500 font-semibold uppercase tracking-wider hidden sm:inline">
                 Sort:
               </span>
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
-                className="border border-neutral-300 bg-white px-3 py-2 text-xs font-semibold uppercase tracking-wider text-brand-black focus:outline-none focus:border-brand-black"
+                className="w-full min-w-0 border border-neutral-300 bg-white px-3 py-2 text-xs font-semibold uppercase tracking-wider text-brand-black focus:outline-none focus:border-brand-black sm:w-auto"
               >
                 <option value="featured">Featured / Curated</option>
                 <option value="price-low">Price: Low to High</option>

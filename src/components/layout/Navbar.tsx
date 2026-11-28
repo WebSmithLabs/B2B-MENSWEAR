@@ -100,7 +100,7 @@ export const Navbar = () => {
             {/* Mobile menu trigger */}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="lg:hidden p-2 text-brand-black hover:text-brand-red transition-colors focus:outline-none"
+              className="lg:hidden min-h-11 min-w-11 p-2 text-brand-black hover:text-brand-red transition-colors focus:outline-none"
               aria-label="Toggle navigation menu"
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
@@ -194,7 +194,7 @@ export const Navbar = () => {
               {/* Search button */}
               <button
                 onClick={() => setIsSearchOpen(true)}
-                className="p-2 text-brand-black hover:text-brand-red transition-colors relative"
+                className="min-h-11 min-w-11 p-2 text-brand-black hover:text-brand-red transition-colors relative"
                 aria-label="Search clothing"
                 title="Search"
               >
@@ -219,7 +219,7 @@ export const Navbar = () => {
               {/* Account Link */}
               <Link
                 href="/account"
-                className="p-2 text-brand-black hover:text-brand-red transition-colors relative"
+                className="min-h-11 min-w-11 p-2 text-brand-black hover:text-brand-red transition-colors relative"
                 aria-label="My Account"
                 title={user ? `Signed in as ${user.name}` : 'Login / Register'}
               >
@@ -232,7 +232,7 @@ export const Navbar = () => {
               {/* Cart Drawer Trigger */}
               <button
                 onClick={() => setIsCartOpen(true)}
-                className="flex items-center gap-2 bg-brand-black text-white hover:bg-brand-red transition-colors px-3 sm:px-4 py-2 text-xs font-bold uppercase tracking-wider group"
+                className="min-h-11 min-w-11 flex items-center gap-2 bg-brand-black text-white hover:bg-brand-red transition-colors px-3 sm:px-4 py-2 text-xs font-bold uppercase tracking-wider group"
                 aria-label="Shopping Cart"
               >
                 <div className="relative">
