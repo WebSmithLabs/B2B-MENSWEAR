@@ -4,6 +4,7 @@ import React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useStore } from '@/context/StoreContext';
+import { formatThresholdRuleLabel, matchesFreeShippingThreshold } from '@/lib/geo';
 import { X, Trash2, Plus, Minus, ShoppingBag, ArrowRight, ShieldCheck } from 'lucide-react';
 
 export const CartDrawer = () => {
@@ -14,16 +15,32 @@ export const CartDrawer = () => {
     updateCartQuantity, 
     removeFromCart, 
     subtotal, 
+    discount,
     shippingFee, 
     total, 
+    shippingSettings,
+    user,
+    showToast,
     formatPrice 
   } = useStore();
 
   if (!isCartOpen) return null;
 
-  const freeShippingThreshold = 1999;
-  const progressPercent = Math.min(100, Math.round((subtotal / freeShippingThreshold) * 100));
-  const amountToFreeShipping = Math.max(0, freeShippingThreshold - subtotal);
+  const threshold = shippingSettings.freeShippingThreshold || 1000;
+  const qualifyingSubtotal = shippingSettings.applyAfterDiscount
+    ? Math.max(0, subtotal - discount)
+    : subtotal;
+  const unlockedFreeShipping =
+    shippingSettings.freeShippingEnabled &&
+    matchesFreeShippingThreshold(
+      qualifyingSubtotal,
+      threshold,
+      shippingSettings.thresholdOperator
+    );
+  const progressPercent = threshold > 0 ? Math.min(100, Math.round((qualifyingSubtotal / threshold) * 100)) : 100;
+  const amountToFreeShipping = unlockedFreeShipping
+    ? 0
+    : Math.max(0, threshold - qualifyingSubtotal + (shippingSettings.thresholdOperator === 'gt' ? 1 : 0));
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden animate-fade-in">
@@ -52,23 +69,29 @@ export const CartDrawer = () => {
           </div>
 
           {/* Free Shipping Progress */}
-          <div className="px-5 py-3 bg-neutral-100 border-b border-neutral-200 text-xs">
-            {amountToFreeShipping > 0 ? (
-              <p className="text-neutral-700 font-medium mb-1.5">
-                Add <strong className="text-brand-red font-bold">{formatPrice(amountToFreeShipping)}</strong> more to get <span className="font-bold text-black">FREE Express Shipping</span>!
-              </p>
-            ) : (
-              <p className="text-green-700 font-bold mb-1.5 flex items-center gap-1">
-                <span>🎉</span> You unlocked FREE Express Shipping!
-              </p>
-            )}
-            <div className="w-full bg-neutral-200 h-1.5 overflow-hidden">
-              <div 
-                className="bg-brand-red h-full transition-all duration-300" 
-                style={{ width: `${progressPercent}%` }}
-              />
+          {shippingSettings.freeShippingEnabled && (
+            <div className="px-5 py-3 bg-neutral-100 border-b border-neutral-200 text-xs">
+              {!unlockedFreeShipping ? (
+                <p className="text-neutral-700 font-medium mb-1.5">
+                  Add <strong className="text-brand-red font-bold">{formatPrice(amountToFreeShipping)}</strong> more to unlock{' '}
+                  <span className="font-bold text-black">FREE Courier Shipping</span>!{' '}
+                  <span className="text-[11px] text-neutral-500">
+                    ({formatThresholdRuleLabel(threshold, shippingSettings.thresholdOperator)})
+                  </span>
+                </p>
+              ) : (
+                <p className="text-green-700 font-bold mb-1.5 flex items-center gap-1">
+                  You unlocked FREE Courier Shipping!
+                </p>
+              )}
+              <div className="w-full bg-neutral-200 h-1.5 overflow-hidden">
+                <div
+                  className="bg-brand-red h-full transition-all duration-300"
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Cart Items List */}
           <div className="flex-1 overflow-y-auto p-5 divide-y divide-neutral-100">
@@ -180,18 +203,23 @@ export const CartDrawer = () => {
                   </span>
                 </div>
                 <div className="flex justify-between text-sm font-black text-brand-black pt-2 border-t border-neutral-200">
-                  <span>Total (Incl. Taxes)</span>
+                  <span>Estimated Total</span>
                   <span className="text-base text-brand-red">{formatPrice(total)}</span>
                 </div>
               </div>
 
               <div className="pt-2 flex flex-col gap-2">
                 <Link
-                  href="/checkout"
-                  onClick={() => setIsCartOpen(false)}
+                  href={user ? '/checkout' : '/account?redirect=/checkout'}
+                  onClick={() => {
+                    setIsCartOpen(false);
+                    if (!user) {
+                      showToast('Please sign in to proceed to checkout.', 'info');
+                    }
+                  }}
                   className="w-full btn-red py-3.5 text-center flex items-center justify-center gap-2"
                 >
-                  <span>Proceed to Checkout</span>
+                  <span>{user ? 'Proceed to Checkout' : 'Sign In to Checkout'}</span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
 
@@ -206,7 +234,7 @@ export const CartDrawer = () => {
 
               <div className="flex items-center justify-center gap-1.5 text-[10px] text-neutral-500 pt-1">
                 <ShieldCheck className="w-3.5 h-3.5 text-green-600" />
-                <span>100% Secure Checkout with Razorpay & COD</span>
+                <span>Courier rates & pickup eligibility verified at checkout</span>
               </div>
             </div>
           )}

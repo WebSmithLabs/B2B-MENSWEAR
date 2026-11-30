@@ -1,6 +1,6 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  output: 'export',
+  // Server / Workers output mode enabled to support API routes, checkout validation, and payment webhooks
   reactStrictMode: true,
   images: {
     unoptimized: true,

@@ -13,6 +13,7 @@ export const QuickViewModal = () => {
     addToCart, 
     toggleWishlist, 
     isInWishlist, 
+    getProductRatingStats,
     formatPrice 
   } = useStore();
 
@@ -25,6 +26,7 @@ export const QuickViewModal = () => {
 
   const product = quickViewProduct;
   const isFavorited = isInWishlist(product.id);
+  const ratingStats = getProductRatingStats(product.id);
 
   // Initialize selected size and color if not set
   const currentSize = selectedSize || product.sizes[0] || 'M';
@@ -86,11 +88,15 @@ export const QuickViewModal = () => {
           <div>
             <div className="flex items-center justify-between text-xs text-neutral-500 uppercase tracking-widest mb-1">
               <span>{product.category.replace('-', ' ')}</span>
-              <div className="flex items-center gap-1 text-amber-500 font-bold">
-                <Star className="w-3.5 h-3.5 fill-amber-500" />
-                <span className="text-neutral-900">{product.rating}</span>
-                <span className="text-neutral-400">({product.reviewCount} reviews)</span>
-              </div>
+              {ratingStats.reviewCount > 0 ? (
+                <div className="flex items-center gap-1 text-amber-500 font-bold">
+                  <Star className="w-3.5 h-3.5 fill-amber-500" />
+                  <span className="text-neutral-900">{ratingStats.rating.toFixed(1)}</span>
+                  <span className="text-neutral-400">({ratingStats.reviewCount} reviews)</span>
+                </div>
+              ) : (
+                <span className="text-[11px] text-neutral-400 normal-case">No reviews yet</span>
+              )}
             </div>
 
             <h2 className="text-xl sm:text-2xl font-black text-brand-black uppercase tracking-tight">

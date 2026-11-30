@@ -6,6 +6,8 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useStore } from '@/context/StoreContext';
 import { ProductCard } from '@/components/product/ProductCard';
+import { PincodeCheckResult } from '@/types';
+import { formatThresholdRuleLabel } from '@/lib/geo';
 import { 
   Star, 
   Heart, 
@@ -19,7 +21,9 @@ import {
   ChevronRight, 
   X,
   MessageSquare,
-  Sparkles
+  Sparkles,
+  Loader2,
+  AlertCircle
 } from 'lucide-react';
 
 export default function ProductDetailPage() {
@@ -28,24 +32,31 @@ export default function ProductDetailPage() {
   const slug = params?.slug as string;
   const { 
     products, 
+    catalogReady,
+    user,
+    orders,
+    shippingSettings,
+    siteSettings,
     getProductBySlug, 
     addToCart, 
     toggleWishlist, 
     isInWishlist, 
     getProductReviews, 
+    getProductRatingStats,
     addReview, 
     formatPrice,
     showToast 
   } = useStore();
 
-  const product = getProductBySlug(slug) || products[0];
+  const product = getProductBySlug(slug);
 
   const [selectedImage, setSelectedImage] = useState(0);
   const [selectedSize, setSelectedSize] = useState<string>('');
   const [selectedColor, setSelectedColor] = useState<string>('');
   const [quantity, setQuantity] = useState(1);
   const [pincode, setPincode] = useState('');
-  const [deliveryEstimate, setDeliveryEstimate] = useState<string | null>(null);
+  const [pincodeResult, setPincodeResult] = useState<PincodeCheckResult | null>(null);
+  const [isCheckingPincode, setIsCheckingPincode] = useState(false);
   const [isSizeGuideOpen, setIsSizeGuideOpen] = useState(false);
 
   // Review form states
@@ -54,6 +65,7 @@ export default function ProductDetailPage() {
   const [reviewTitle, setReviewTitle] = useState('');
   const [reviewComment, setReviewComment] = useState('');
   const [isReviewFormOpen, setIsReviewFormOpen] = useState(false);
+  const [isSubmittingReview, setIsSubmittingReview] = useState(false);
 
   useEffect(() => {
     if (product) {
@@ -62,6 +74,22 @@ export default function ProductDetailPage() {
       setSelectedImage(0);
     }
   }, [product]);
+
+  useEffect(() => {
+    if (user?.name && !reviewName) {
+      setReviewName(user.name);
+    }
+  }, [user, reviewName]);
+
+  if (!catalogReady) {
+    return (
+      <div className="max-w-7xl mx-auto px-4 py-24 text-center">
+        <p className="text-xs uppercase font-bold tracking-widest text-neutral-400 animate-pulse">
+          Loading Garment Details...
+        </p>
+      </div>
+    );
+  }
 
   if (!product) {
     return (
@@ -76,6 +104,15 @@ export default function ProductDetailPage() {
 
   const isFavorited = isInWishlist(product.id);
   const productReviews = getProductReviews(product.id);
+  const ratingStats = getProductRatingStats(product.id);
+  const hasPurchasedProduct = Boolean(
+    user?.email &&
+      orders.some(
+        (o) =>
+          o.customer?.email?.toLowerCase() === user.email.toLowerCase() &&
+          o.items.some((item) => item.productId === product.id)
+      )
+  );
   const relatedProducts = products
     .filter((p) => p.category === product.category && p.id !== product.id)
     .slice(0, 4);
@@ -85,41 +122,61 @@ export default function ProductDetailPage() {
   };
 
   const handleBuyNow = () => {
-    addToCart(product, selectedSize, selectedColor, quantity);
+    const added = addToCart(product, selectedSize, selectedColor, quantity);
+    if (!added) return;
     router.push('/checkout');
   };
 
-  const checkPincodeDelivery = (e: React.FormEvent) => {
+  const checkPincodeDelivery = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (pincode.length !== 6 || isNaN(Number(pincode))) {
+    const clean = pincode.replace(/\D/g, '').slice(0, 6);
+    if (!/^[1-9][0-9]{5}$/.test(clean)) {
       showToast('Please enter a valid 6-digit Indian PIN code', 'error');
       return;
     }
-    const days = 3 + (Number(pincode.slice(-1)) % 3);
-    const date = new Date(Date.now() + 86400000 * days);
-    setDeliveryEstimate(
-      `Delivery by ${date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} | Free Express Delivery Eligible`
-    );
+    setIsCheckingPincode(true);
+    try {
+      const subtotalForItem = (product?.price || 0) * quantity;
+      const res = await fetch(
+        `/api/delivery/check-pincode?pincode=${encodeURIComponent(clean)}&subtotal=${subtotalForItem}`,
+        { cache: 'no-store' }
+      );
+      const data: PincodeCheckResult = await res.json();
+      setPincodeResult(data);
+    } catch {
+      showToast('Could not check PIN code serviceability right now', 'error');
+    } finally {
+      setIsCheckingPincode(false);
+    }
   };
 
-  const handleSubmitReview = (e: React.FormEvent) => {
+  const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!reviewName || !reviewTitle || !reviewComment) {
+    if (isSubmittingReview) return;
+    if (!reviewName.trim() || !reviewTitle.trim() || !reviewComment.trim()) {
       showToast('Please fill out all review fields', 'error');
       return;
     }
-    addReview({
-      productId: product.id,
-      userName: reviewName,
-      rating: reviewRating,
-      title: reviewTitle,
-      comment: reviewComment,
-      verifiedPurchase: true,
-    });
-    setReviewName('');
-    setReviewTitle('');
-    setReviewComment('');
-    setIsReviewFormOpen(false);
+    setIsSubmittingReview(true);
+    try {
+      const ok = await addReview({
+        productId: product.id,
+        userName: reviewName,
+        rating: reviewRating,
+        title: reviewTitle,
+        comment: reviewComment,
+        verifiedPurchase: hasPurchasedProduct,
+      });
+      if (ok) {
+        setReviewName(user?.name || '');
+        setReviewRating(5);
+        setReviewTitle('');
+        setReviewComment('');
+        setIsReviewFormOpen(false);
+      }
+    } finally {
+      setIsSubmittingReview(false);
+    }
   };
 
   return (
@@ -182,11 +239,19 @@ export default function ProductDetailPage() {
             {/* Category & Rating */}
             <div className="flex items-center justify-between text-xs text-neutral-500 uppercase tracking-widest mb-1.5">
               <span className="font-semibold text-brand-red">{product.category.replace('-', ' ')}</span>
-              <div className="flex items-center gap-1.5 text-amber-500 font-bold">
-                <Star className="w-4 h-4 fill-amber-500" />
-                <span className="text-neutral-900">{product.rating}</span>
-                <span className="text-neutral-400 font-normal">({product.reviewCount} customer reviews)</span>
-              </div>
+              <a href="#reviews" className="flex items-center gap-1.5 font-bold hover:opacity-80 transition-opacity">
+                <Star className={`w-4 h-4 ${ratingStats.reviewCount > 0 ? 'text-amber-500 fill-amber-500' : 'text-neutral-300'}`} />
+                {ratingStats.reviewCount > 0 ? (
+                  <>
+                    <span className="text-neutral-900">{ratingStats.rating.toFixed(1)}</span>
+                    <span className="text-neutral-400 font-normal">
+                      ({ratingStats.reviewCount} {ratingStats.reviewCount === 1 ? 'review' : 'reviews'})
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-neutral-400 font-normal normal-case">No reviews yet</span>
+                )}
+              </a>
             </div>
 
             {/* Title */}
@@ -341,30 +406,59 @@ export default function ProductDetailPage() {
               </button>
             </div>
 
-            {/* PIN Code Delivery Estimator */}
+            {/* PIN Code Delivery Availability Checker */}
             <div className="mt-8 pt-6 border-t border-neutral-200">
               <h4 className="text-xs font-bold uppercase tracking-wider text-brand-black mb-2 flex items-center gap-1.5">
-                <Truck className="w-4 h-4 text-brand-red" /> Check Delivery to Your Pincode
+                <Truck className="w-4 h-4 text-brand-red" /> Check Courier Availability to Your PIN Code
               </h4>
               <form onSubmit={checkPincodeDelivery} className="flex gap-2">
                 <input
                   type="text"
                   maxLength={6}
                   value={pincode}
-                  onChange={(e) => setPincode(e.target.value)}
-                  placeholder="Enter 6-digit PIN code (e.g. 400001)"
-                  className="min-w-0 flex-1 border border-neutral-300 px-3 py-2 text-xs focus:outline-none focus:border-brand-black"
+                  onChange={(e) => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="Enter 6-digit PIN code (e.g. 600001)"
+                  className="min-w-0 flex-1 border border-neutral-300 px-3 py-2 text-xs focus:outline-none focus:border-brand-black font-mono"
                 />
                 <button
                   type="submit"
-                  className="btn-outline py-2 px-4 text-xs font-bold"
+                  disabled={isCheckingPincode}
+                  className="btn-outline py-2 px-4 text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
                 >
-                  Check
+                  {isCheckingPincode ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
+                  <span>{isCheckingPincode ? 'Checking...' : 'Check'}</span>
                 </button>
               </form>
-              {deliveryEstimate && (
-                <div className="mt-2 text-xs text-green-700 font-semibold p-2 bg-green-50 border border-green-200">
-                  {deliveryEstimate}
+              {pincodeResult && (
+                <div className="mt-3 p-3 border border-neutral-200 bg-neutral-50 text-xs space-y-2">
+                  <div className="flex items-start gap-2 font-semibold text-brand-black">
+                    {pincodeResult.overallStatus === 'verified_available' ? (
+                      <Check className="w-4 h-4 text-green-600 shrink-0 mt-0.5" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    )}
+                    <span>{pincodeResult.message}</span>
+                  </div>
+                  {pincodeResult.couriers.length > 0 && (
+                    <div className="space-y-1.5 pt-1 border-t border-neutral-200">
+                      {pincodeResult.couriers.map((c) => (
+                        <div key={c.code} className="flex items-center justify-between text-[11px]">
+                          <span className="font-bold text-neutral-800">{c.displayName}</span>
+                          {c.verificationStatus === 'verified_available' ? (
+                            <span className="text-green-700 font-semibold">
+                              Verified available •{' '}
+                              {c.freeShippingApplied ? 'FREE' : formatPrice(c.finalCharge)}
+                              {c.estimatedDays ? ` (${c.estimatedDays})` : ''}
+                            </span>
+                          ) : c.verificationStatus === 'not_serviceable' ? (
+                            <span className="text-red-600 font-semibold">Not serviceable</span>
+                          ) : (
+                            <span className="text-amber-700 font-medium">Availability not verified</span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -373,18 +467,29 @@ export default function ProductDetailPage() {
             <div className="mt-6 pt-6 border-t border-neutral-200 grid grid-cols-3 gap-3 text-center text-[10px] text-neutral-600">
               <div className="p-2 bg-neutral-50 border border-neutral-200">
                 <Truck className="w-4 h-4 text-brand-red mx-auto mb-1" />
-                <span className="font-bold text-neutral-900 block">Free Shipping</span>
-                <span>Above ₹1,999</span>
+                <span className="font-bold text-neutral-900 block">Free Courier Shipping</span>
+                <span>
+                  {shippingSettings.freeShippingEnabled
+                    ? formatThresholdRuleLabel(
+                        shippingSettings.freeShippingThreshold,
+                        shippingSettings.thresholdOperator
+                      ).replace('Free courier shipping on orders ', '')
+                    : 'Standard courier rates'}
+                </span>
               </div>
               <div className="p-2 bg-neutral-50 border border-neutral-200">
                 <RotateCcw className="w-4 h-4 text-brand-red mx-auto mb-1" />
-                <span className="font-bold text-neutral-900 block">7 Days Return</span>
-                <span>Hassle-free pickup</span>
+                <span className="font-bold text-neutral-900 block">Returns Policy</span>
+                <span>
+                  {siteSettings.returnWindowDays != null
+                    ? `${siteSettings.returnWindowDays}-day return window`
+                    : 'See Returns Policy'}
+                </span>
               </div>
               <div className="p-2 bg-neutral-50 border border-neutral-200">
                 <ShieldCheck className="w-4 h-4 text-brand-red mx-auto mb-1" />
-                <span className="font-bold text-neutral-900 block">100% Genuine</span>
-                <span>Certified Mill Fabrics</span>
+                <span className="font-bold text-neutral-900 block">Local Pickup</span>
+                <span>Free within {shippingSettings.pickupRadiusKm} KM</span>
               </div>
             </div>
           </div>
@@ -421,22 +526,30 @@ export default function ProductDetailPage() {
         </div>
 
         {/* Customer Reviews Section */}
-        <div className="mt-16 pt-10 border-t border-neutral-200">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+        <div id="reviews" className="mt-16 pt-10 border-t border-neutral-200 scroll-mt-24">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
             <div>
               <h3 className="text-xl font-black uppercase tracking-tight text-brand-black border-l-4 border-brand-red pl-3">
-                Customer Reviews ({productReviews.length})
+                Customer Reviews ({ratingStats.reviewCount})
               </h3>
               <div className="flex items-center gap-2 mt-2">
                 <div className="flex text-amber-500">
                   {[...Array(5)].map((_, i) => (
                     <Star
                       key={i}
-                      className={`w-4 h-4 ${i < Math.round(product.rating) ? 'fill-amber-500' : 'text-neutral-300'}`}
+                      className={`w-4 h-4 ${
+                        ratingStats.reviewCount > 0 && i < Math.round(ratingStats.rating)
+                          ? 'fill-amber-500'
+                          : 'text-neutral-300'
+                      }`}
                     />
                   ))}
                 </div>
-                <span className="text-sm font-bold text-neutral-900">{product.rating} out of 5 stars</span>
+                <span className="text-sm font-bold text-neutral-900">
+                  {ratingStats.reviewCount > 0
+                    ? `${ratingStats.rating.toFixed(1)} out of 5 stars`
+                    : 'No ratings yet for this garment'}
+                </span>
               </div>
             </div>
 
@@ -447,6 +560,27 @@ export default function ProductDetailPage() {
               {isReviewFormOpen ? 'Cancel Review' : 'Write a Review'}
             </button>
           </div>
+
+          {/* Per-product rating distribution */}
+          {productReviews.length > 0 && (
+            <div className="mb-8 p-4 sm:p-5 bg-neutral-50 border border-neutral-200 max-w-md space-y-1.5 text-xs">
+              {[5, 4, 3, 2, 1].map((star) => {
+                const count = productReviews.filter((r) => r.rating === star).length;
+                const pct = Math.round((count / productReviews.length) * 100);
+                return (
+                  <div key={star} className="flex items-center gap-3">
+                    <span className="w-8 font-bold text-neutral-700 flex items-center gap-1">
+                      {star} <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
+                    </span>
+                    <div className="flex-1 h-2 bg-neutral-200 overflow-hidden">
+                      <div className="h-full bg-amber-500" style={{ width: `${pct}%` }} />
+                    </div>
+                    <span className="w-8 text-right text-neutral-500">{count}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
           {/* Review submission form */}
           {isReviewFormOpen && (
@@ -516,8 +650,12 @@ export default function ProductDetailPage() {
                 />
               </div>
 
-              <button type="submit" className="btn-red py-2.5 px-6 text-xs">
-                Submit Customer Review
+              <button
+                type="submit"
+                disabled={isSubmittingReview}
+                className="btn-red py-2.5 px-6 text-xs disabled:opacity-50"
+              >
+                {isSubmittingReview ? 'Submitting...' : 'Submit Customer Review'}
               </button>
             </form>
           )}
@@ -526,7 +664,7 @@ export default function ProductDetailPage() {
           <div className="space-y-4">
             {productReviews.length === 0 ? (
               <p className="text-xs text-neutral-500 py-4">
-                No reviews yet. Be the first to share your experience with this garment!
+                No reviews yet for {product.name}. Be the first to share your experience with this garment!
               </p>
             ) : (
               productReviews.map((rev) => (

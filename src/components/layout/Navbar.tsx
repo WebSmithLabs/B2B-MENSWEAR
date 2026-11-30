@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useStore } from '@/context/StoreContext';
 import { BrandLogo } from '@/components/ui/BrandLogo';
+import { formatThresholdRuleLabel } from '@/lib/geo';
 import { 
   ShoppingBag, 
   Heart, 
@@ -21,7 +22,7 @@ import {
 
 export const Navbar = () => {
   const pathname = usePathname();
-  const { cartCount, wishlist, setIsCartOpen, setIsSearchOpen, user } = useStore();
+  const { cartCount, wishlist, setIsCartOpen, setIsSearchOpen, user, shippingSettings, siteSettings } = useStore();
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [categoriesDropdownOpen, setCategoriesDropdownOpen] = useState(false);
@@ -70,19 +71,29 @@ export const Navbar = () => {
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-1 sm:gap-4 font-medium">
           <div className="flex items-center space-x-2 text-center">
             <span className="bg-brand-red text-white text-[10px] uppercase font-bold px-2 py-0.5 tracking-widest">
-              OFFER
+              DELIVERY
             </span>
             <span>
-              FLAT 15% OFF ON 1ST ORDER: <strong className="text-brand-red font-bold">B2BFIRST15</strong> | FREE SHIPPING OVER ₹1,999
+              {shippingSettings.freeShippingEnabled
+                ? formatThresholdRuleLabel(
+                    shippingSettings.freeShippingThreshold,
+                    shippingSettings.thresholdOperator
+                  ).toUpperCase()
+                : 'PIN-VERIFIED COURIER DELIVERY'}
+              {' | '}
+              FREE LOCAL PICKUP WITHIN {shippingSettings.pickupRadiusKm} KM
             </span>
           </div>
           <div className="hidden md:flex items-center space-x-6 text-[11px] text-neutral-300">
-            <span className="flex items-center gap-1">
-              <Truck className="w-3.5 h-3.5 text-brand-red" /> Express All-India Delivery
-            </span>
-            <span className="flex items-center gap-1">
-              <RotateCcw className="w-3.5 h-3.5 text-brand-red" /> 7-Day Easy Returns
-            </span>
+            <Link href="/shipping-policy" className="flex items-center gap-1 hover:text-white transition-colors">
+              <Truck className="w-3.5 h-3.5 text-brand-red" /> Shipping Policy
+            </Link>
+            <Link href="/returns-policy" className="flex items-center gap-1 hover:text-white transition-colors">
+              <RotateCcw className="w-3.5 h-3.5 text-brand-red" />
+              {siteSettings.returnWindowDays != null
+                ? `${siteSettings.returnWindowDays}-Day Returns`
+                : 'Returns Policy'}
+            </Link>
             <Link href="/admin" className="text-neutral-400 hover:text-white transition-colors underline decoration-brand-red font-semibold">
               Admin Portal
             </Link>
@@ -98,20 +109,12 @@ export const Navbar = () => {
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between gap-2">
-            {/* Brand Logo & Website Name */}
-            <Link href="/" className="flex items-center gap-2 sm:gap-3 group shrink-0" aria-label="B2B MENSWEAR Home">
+            {/* Brand Logo */}
+            <Link href="/" className="flex items-center group shrink-0" aria-label="B2B MENSWEAR Home">
               <BrandLogo
                 variant="badge"
-                className="h-9 sm:h-11 w-auto shrink-0 transition-transform duration-200 group-hover:scale-[1.03]"
+                className="h-10 sm:h-12 w-auto shrink-0 transition-transform duration-200 group-hover:scale-[1.03]"
               />
-              <div className="flex flex-col leading-none">
-                <span className="text-lg sm:text-xl font-black tracking-tighter text-brand-black uppercase font-display leading-none">
-                  B2B<span className="text-brand-red ml-0.5">.</span>
-                </span>
-                <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-[0.22em] text-neutral-800 leading-tight mt-0.5">
-                  MENS WEAR
-                </span>
-              </div>
             </Link>
 
             {/* Desktop Navigation Links */}

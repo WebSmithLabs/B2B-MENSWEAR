@@ -1,15 +1,34 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { Product, Category, CartItem, Order, Coupon, ProductReview, Banner, UserProfile, CustomerAddress } from '@/types';
+import { useRouter } from 'next/navigation';
+import {
+  Product,
+  Category,
+  CartItem,
+  Order,
+  Coupon,
+  ProductReview,
+  Banner,
+  UserProfile,
+  CustomerAddress,
+  DeliveryProvider,
+  DeliveryMethodCode,
+  ShippingSettings,
+  StoreLocation,
+  SiteSettings,
+  ServerQuoteResult,
+  PaymentMethod,
+} from '@/types';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
+import { apiRequest } from '@/lib/apiClient';
+import { matchesFreeShippingThreshold } from '@/lib/geo';
 import {
   productFromRow, productToRow,
   categoryFromRow, categoryToRow,
   couponFromRow, couponToRow,
   reviewFromRow, reviewToRow,
   bannerFromRow, bannerToRow,
-  orderFromRow, orderToRow,
 } from '@/lib/supabaseMappers';
 
 interface Toast {
@@ -35,7 +54,7 @@ interface StoreContextType {
 
   // Cart
   cart: CartItem[];
-  addToCart: (product: Product, size: string, color: string, quantity?: number) => void;
+  addToCart: (product: Product, size: string, color: string, quantity?: number) => boolean;
   updateCartQuantity: (cartItemId: string, quantity: number) => void;
   removeFromCart: (cartItemId: string) => void;
   clearCart: () => void;
@@ -61,16 +80,46 @@ interface StoreContextType {
   addCoupon: (coupon: Coupon) => void;
   deleteCoupon: (code: string) => void;
 
+  // Delivery, Pickup & Site Settings (from Supabase via server API)
+  deliveryProviders: DeliveryProvider[];
+  shippingSettings: ShippingSettings;
+  primaryStore: StoreLocation;
+  siteSettings: SiteSettings;
+  deliveryConfigReady: boolean;
+  refreshDeliveryConfig: () => Promise<void>;
+  refreshProducts: () => Promise<void>;
+
   // Orders
   orders: Order[];
-  createOrder: (orderData: Omit<Order, 'id' | 'orderNumber' | 'createdAt' | 'trackingNumber' | 'estimatedDelivery'>) => Order;
-  updateOrderStatus: (orderId: string, status: Order['orderStatus']) => void;
+  refreshMyOrders: () => Promise<void>;
+  submitVerifiedOrder: (payload: {
+    customer: { name: string; email: string; phone: string };
+    shippingAddress: CustomerAddress;
+    deliveryMethodCode: DeliveryMethodCode;
+    pincode?: string;
+    customerLatitude?: number | null;
+    customerLongitude?: number | null;
+    paymentMethod: PaymentMethod;
+    couponCode?: string | null;
+    clientSubmittedShippingFee?: number;
+    clientSubmittedTotal?: number;
+  }) => Promise<{
+    ok: boolean;
+    order?: Order;
+    error?: string;
+    code?: string;
+    recalculatedQuote?: ServerQuoteResult;
+  }>;
+  updateOrderStatus: (orderId: string, status: Order['orderStatus']) => Promise<boolean>;
   getOrderById: (orderId: string) => Order | undefined;
 
   // Reviews
   reviews: ProductReview[];
-  addReview: (review: Omit<ProductReview, 'id' | 'createdAt'>) => void;
+  catalogReady: boolean;
+  addReview: (review: Omit<ProductReview, 'id' | 'createdAt'>) => Promise<boolean>;
+  deleteReview: (reviewId: string) => Promise<boolean>;
   getProductReviews: (productId: string) => ProductReview[];
+  getProductRatingStats: (productId: string) => { rating: number; reviewCount: number };
 
   // Banners
   banners: Banner[];
@@ -80,9 +129,14 @@ interface StoreContextType {
 
   // User & Auth (Supabase Auth)
   user: UserProfile | null;
+  authReady: boolean;
+  isPasswordRecovery: boolean;
+  clearPasswordRecovery: () => void;
   login: (email: string, password: string) => Promise<{ success: boolean; message: string }>;
   register: (email: string, password: string, name: string, phone?: string) => Promise<{ success: boolean; message: string }>;
-  loginWithOAuth: (provider: 'google') => Promise<{ success: boolean; message: string }>;
+  loginWithOAuth: (provider: 'google', redirectPath?: string) => Promise<{ success: boolean; message: string }>;
+  sendPasswordResetEmail: (email: string) => Promise<{ success: boolean; message: string }>;
+  updatePassword: (newPassword: string) => Promise<{ success: boolean; message: string }>;
   logout: () => Promise<void>;
   updateProfile: (profile: Partial<UserProfile>) => void;
   addAddress: (address: Omit<CustomerAddress, 'id'>) => void;
@@ -112,8 +166,79 @@ const StoreContext = createContext<StoreContextType | undefined>(undefined);
 
 const LOCAL_STORAGE_PREFIX = 'b2b_mens_wear_';
 
+/** Computes average star rating and review count for a single product. */
+function computeProductReviewStats(
+  productId: string,
+  allReviews: ProductReview[]
+): { rating: number; reviewCount: number } {
+  const matching = allReviews.filter((r) => r.productId === productId);
+  if (matching.length === 0) {
+    return { rating: 0, reviewCount: 0 };
+  }
+  const sum = matching.reduce((acc, r) => acc + r.rating, 0);
+  return {
+    rating: parseFloat((sum / matching.length).toFixed(1)),
+    reviewCount: matching.length,
+  };
+}
+
+/** Syncs every product's rating and reviewCount against loaded reviews. */
+function syncProductsWithReviews(prods: Product[], allReviews: ProductReview[]): Product[] {
+  return prods.map((p) => {
+    const stats = computeProductReviewStats(p.id, allReviews);
+    return { ...p, ...stats };
+  });
+}
+
+const DEFAULT_STORE_SHIPPING: ShippingSettings = {
+  id: 'default',
+  freeShippingEnabled: true,
+  freeShippingThreshold: 1000,
+  thresholdOperator: 'gt',
+  applicableMethods: ['st_courier', 'professional_courier', 'india_post'],
+  applyAfterDiscount: false,
+  pickupEnabled: true,
+  pickupRadiusKm: 5,
+  unverifiedPincodePolicy: 'block',
+};
+
+const DEFAULT_PRIMARY_STORE: StoreLocation = {
+  id: 'primary',
+  code: 'primary',
+  storeName: 'B2B MENSWEAR Store',
+  address: '',
+  city: '',
+  state: '',
+  pincode: '',
+  latitude: null,
+  longitude: null,
+  pickupRadiusKm: 5,
+  isActive: false,
+  openingHours: '',
+  pickupInstructions: '',
+  contactPhone: '',
+  contactEmail: '',
+};
+
+const DEFAULT_SITE_CFG: SiteSettings = {
+  id: 'default',
+  legalBusinessName: 'B2B MENSWEAR',
+  brandName: 'B2B MENSWEAR',
+  supportEmail: '',
+  supportPhone: '',
+  supportHours: '',
+  registeredAddress: '',
+  gstNumber: '',
+  businessRegistrationNumber: '',
+  returnWindowDays: null,
+  cancellationWindowHours: null,
+  refundProcessingDays: '',
+};
+
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const router = useRouter();
   const [products, setProducts] = useState<Product[]>([]);
+  const [catalogReady, setCatalogReady] = useState(false);
   const [categories, setCategories] = useState<Category[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [wishlist, setWishlist] = useState<string[]>([]);
@@ -123,6 +248,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [reviews, setReviews] = useState<ProductReview[]>([]);
   const [banners, setBanners] = useState<Banner[]>([]);
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
+  const [deliveryProviders, setDeliveryProviders] = useState<DeliveryProvider[]>([]);
+  const [shippingSettings, setShippingSettings] = useState<ShippingSettings>(DEFAULT_STORE_SHIPPING);
+  const [primaryStore, setPrimaryStore] = useState<StoreLocation>(DEFAULT_PRIMARY_STORE);
+  const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_CFG);
+  const [deliveryConfigReady, setDeliveryConfigReady] = useState(false);
 
   // UI states
   const [isCartOpen, setIsCartOpen] = useState(false);
@@ -144,39 +276,92 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setToasts((prev) => prev.filter((t) => t.id !== id));
   };
 
-  // Load all remote data from Supabase on mount
-  useEffect(() => {
+  const refreshDeliveryConfig = async () => {
+    try {
+      const res = await fetch('/api/delivery/config', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data.providers)) setDeliveryProviders(data.providers);
+      if (data.settings) setShippingSettings(data.settings);
+      if (data.primaryStore) setPrimaryStore(data.primaryStore);
+      if (data.siteSettings) setSiteSettings(data.siteSettings);
+    } catch (e) {
+      console.error('Failed to load delivery configuration:', e);
+    } finally {
+      setDeliveryConfigReady(true);
+    }
+  };
+
+  const refreshProducts = async () => {
     const client = supabase;
     if (!isSupabaseConfigured() || !client) return;
+    const { data, error } = await client.from('products').select('*').order('created_at', { ascending: false });
+    if (!error && data) {
+      setProducts(syncProductsWithReviews(data.map(productFromRow), reviews));
+    }
+  };
+
+  const refreshMyOrders = async () => {
+    if (!isSupabaseConfigured() || !supabase) {
+      setOrders([]);
+      return;
+    }
+    const { data: sess } = await supabase.auth.getSession();
+    if (!sess?.session?.access_token) {
+      setOrders([]);
+      return;
+    }
+    const res = await apiRequest<{ orders?: Order[] }>('/api/orders/my', { cache: 'no-store' });
+    if (res.ok && Array.isArray(res.data.orders)) {
+      setOrders(res.data.orders);
+    }
+  };
+
+  // Load public catalog + delivery configuration on mount
+  useEffect(() => {
+    refreshDeliveryConfig();
+
+    const client = supabase;
+    if (!isSupabaseConfigured() || !client) {
+      setCatalogReady(true);
+      return;
+    }
 
     const loadRemoteData = async () => {
-      const [productsRes, categoriesRes, couponsRes, reviewsRes, bannersRes, ordersRes] =
-        await Promise.all([
-          client.from('products').select('*').order('created_at', { ascending: false }),
-          client.from('categories').select('*'),
-          client.from('coupons').select('*'),
-          client.from('reviews').select('*').order('created_at', { ascending: false }),
-          client.from('banners').select('*'),
-          client.from('orders').select('*').order('created_at', { ascending: false }),
-        ]);
+      try {
+        const [productsRes, categoriesRes, couponsRes, reviewsRes, bannersRes] =
+          await Promise.all([
+            client.from('products').select('*').order('created_at', { ascending: false }),
+            client.from('categories').select('*'),
+            client.from('coupons').select('*'),
+            client.from('reviews').select('*').order('created_at', { ascending: false }),
+            client.from('banners').select('*'),
+          ]);
 
-      if (productsRes.error) console.error('Failed to load products:', productsRes.error);
-      else setProducts((productsRes.data ?? []).map(productFromRow));
+        const loadedReviews = reviewsRes.error ? [] : (reviewsRes.data ?? []).map(reviewFromRow);
+        if (reviewsRes.error) console.error('Failed to load reviews:', reviewsRes.error);
+        else setReviews(loadedReviews);
 
-      if (categoriesRes.error) console.error('Failed to load categories:', categoriesRes.error);
-      else setCategories((categoriesRes.data ?? []).map(categoryFromRow));
+        if (productsRes.error) {
+          console.error('Failed to load products:', productsRes.error);
+        } else {
+          const loadedProducts = (productsRes.data ?? []).map(productFromRow);
+          setProducts(
+            reviewsRes.error ? loadedProducts : syncProductsWithReviews(loadedProducts, loadedReviews)
+          );
+        }
 
-      if (couponsRes.error) console.error('Failed to load coupons:', couponsRes.error);
-      else setCoupons((couponsRes.data ?? []).map(couponFromRow));
+        if (categoriesRes.error) console.error('Failed to load categories:', categoriesRes.error);
+        else setCategories((categoriesRes.data ?? []).map(categoryFromRow));
 
-      if (reviewsRes.error) console.error('Failed to load reviews:', reviewsRes.error);
-      else setReviews((reviewsRes.data ?? []).map(reviewFromRow));
+        if (couponsRes.error) console.error('Failed to load coupons:', couponsRes.error);
+        else setCoupons((couponsRes.data ?? []).map(couponFromRow));
 
-      if (bannersRes.error) console.error('Failed to load banners:', bannersRes.error);
-      else setBanners((bannersRes.data ?? []).map(bannerFromRow));
-
-      if (ordersRes.error) console.error('Failed to load orders:', ordersRes.error);
-      else setOrders((ordersRes.data ?? []).map(orderFromRow));
+        if (bannersRes.error) console.error('Failed to load banners:', bannersRes.error);
+        else setBanners((bannersRes.data ?? []).map(bannerFromRow));
+      } finally {
+        setCatalogReady(true);
+      }
     };
 
     loadRemoteData();
@@ -197,7 +382,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Supabase Auth: restore session and keep `user` in sync
   useEffect(() => {
-    if (!isSupabaseConfigured() || !supabase) return;
+    if (!isSupabaseConfigured() || !supabase) {
+      setAuthReady(true);
+      return;
+    }
 
     const applyAuthUser = (authUser: any) => {
       if (!authUser) {
@@ -222,14 +410,31 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       });
     };
 
-    supabase.auth.getSession().then(({ data }) => applyAuthUser(data.session?.user ?? null));
+    supabase.auth.getSession().then(({ data }) => {
+      applyAuthUser(data.session?.user ?? null);
+      setAuthReady(true);
+    });
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsPasswordRecovery(true);
+      }
       applyAuthUser(session?.user ?? null);
+      setAuthReady(true);
     });
 
     return () => sub.subscription.unsubscribe();
   }, []);
+
+  // Load only authenticated user's own orders whenever session user changes
+  useEffect(() => {
+    if (!authReady) return;
+    if (user?.id) {
+      refreshMyOrders();
+    } else {
+      setOrders([]);
+    }
+  }, [authReady, user?.id]);
 
   // Sync client-only state to localStorage
   useEffect(() => {
@@ -313,6 +518,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const deleteProduct = (id: string) => {
     setProducts((prev) => prev.filter((p) => p.id !== id));
+    setReviews((prev) => prev.filter((r) => r.productId !== id));
 
     if (supabase) {
       supabase
@@ -400,8 +606,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     showToast('Category removed', 'info');
   };
 
-  // Cart operations
-  const addToCart = (product: Product, size: string, color: string, quantity = 1) => {
+  // Cart operations (authentication required)
+  const addToCart = (product: Product, size: string, color: string, quantity = 1): boolean => {
+    if (!user) {
+      showToast('Please sign in to add items to your cart and shop.', 'info');
+      if (typeof window !== 'undefined') {
+        const currentPath = window.location.pathname + window.location.search;
+        router.push(`/account?redirect=${encodeURIComponent(currentPath)}`);
+      }
+      return false;
+    }
+
     const cartItemId = `${product.id}_${size}_${color}`;
     setCart((prev) => {
       const existing = prev.find((item) => item.id === cartItemId);
@@ -426,6 +641,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return [...prev, newItem];
     });
     showToast(`Added "${product.name}" (${size}) to cart`, 'success');
+    return true;
   };
 
   const updateCartQuantity = (cartItemId: string, quantity: number) => {
@@ -465,16 +681,35 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }
 
-  // Free shipping over 1999, else 149 (unless coupon FREESHIP applied)
+  // Estimated shipping fee preview from configured rules (authoritatively recomputed on server at checkout)
+  const qualifyingSubtotal = shippingSettings.applyAfterDiscount
+    ? Math.max(0, subtotal - discount)
+    : subtotal;
+
+  const qualifiesFreeCourierPreview =
+    shippingSettings.freeShippingEnabled &&
+    matchesFreeShippingThreshold(
+      qualifyingSubtotal,
+      shippingSettings.freeShippingThreshold,
+      shippingSettings.thresholdOperator
+    );
+
+  const defaultPreviewCourierCharge =
+    deliveryProviders.length > 0
+      ? Math.min(...deliveryProviders.filter((p) => p.isEnabled).map((p) => p.defaultShippingCharge))
+      : 90;
+
   const shippingFee =
     subtotal === 0
       ? 0
-      : subtotal >= 1999 || appliedCoupon?.code === 'FREESHIP'
+      : qualifiesFreeCourierPreview || appliedCoupon?.code === 'FREESHIP'
       ? 0
-      : 149;
+      : Number.isFinite(defaultPreviewCourierCharge)
+      ? defaultPreviewCourierCharge
+      : 0;
 
-  // Estimated tax (GST ~5% on clothing included or computed)
-  const tax = Math.round((subtotal - discount) * 0.05);
+  // Authoritative total formula: SUBTOTAL - DISCOUNTS + SHIPPING CHARGE = FINAL AMOUNT
+  const tax = 0;
   const total = Math.max(0, subtotal - discount + shippingFee);
 
   // Wishlist operations
@@ -554,104 +789,135 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     showToast('Coupon deleted', 'info');
   };
 
-  // Orders
-  const createOrder = (orderData: Omit<Order, 'id' | 'orderNumber' | 'createdAt' | 'trackingNumber' | 'estimatedDelivery'>): Order => {
-    const id = 'ord-' + Date.now();
-    const randomDigits = Math.floor(10000 + Math.random() * 90000);
-    const orderNumber = `B2B-${randomDigits}`;
-    const trackingNumber = `DTDC-${Math.floor(10000000 + Math.random() * 90000000)}IN`;
-
-    const newOrder: Order = {
-      ...orderData,
-      id,
-      orderNumber,
-      createdAt: new Date().toISOString(),
-      trackingNumber,
-      estimatedDelivery: new Date(Date.now() + 86400000 * 4).toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
+  // Orders (Server-verified creation & authenticated tracking)
+  const submitVerifiedOrder: StoreContextType['submitVerifiedOrder'] = async (payload) => {
+    const res = await apiRequest<{
+      order?: Order;
+      recalculatedQuote?: ServerQuoteResult;
+    }>('/api/orders/create', {
+      method: 'POST',
+      body: JSON.stringify({
+        customer: payload.customer,
+        shippingAddress: payload.shippingAddress,
+        items: cart.map((i) => ({
+          productId: i.productId,
+          size: i.size,
+          color: i.color,
+          quantity: i.quantity,
+        })),
+        couponCode: payload.couponCode ?? appliedCoupon?.code ?? null,
+        deliveryMethodCode: payload.deliveryMethodCode,
+        pincode: payload.pincode ?? payload.shippingAddress.pincode,
+        customerLatitude: payload.customerLatitude ?? null,
+        customerLongitude: payload.customerLongitude ?? null,
+        paymentMethod: payload.paymentMethod,
+        clientSubmittedShippingFee: payload.clientSubmittedShippingFee,
+        clientSubmittedTotal: payload.clientSubmittedTotal,
       }),
-    };
+    });
 
-    setOrders((prev) => [newOrder, ...prev]);
-
-    if (supabase) {
-      supabase
-        .from('orders')
-        .insert(orderToRow(newOrder))
-        .then(({ error }) => {
-          if (error) {
-            console.error('Failed to save order:', error);
-            showToast('Failed to save order to database', 'error');
-          }
-        });
+    if (!res.ok || !res.data.order) {
+      return {
+        ok: false,
+        error: res.data.error || 'Could not place order.',
+        code: res.data.code,
+        recalculatedQuote: res.data.recalculatedQuote,
+      };
     }
 
+    const createdOrder = res.data.order;
+    setOrders((prev) => [createdOrder, ...prev.filter((o) => o.id !== createdOrder.id)]);
     clearCart();
-    return newOrder;
+    refreshProducts();
+    return { ok: true, order: createdOrder };
   };
 
-  const updateOrderStatus = (orderId: string, status: Order['orderStatus']) => {
-    setOrders((prev) =>
-      prev.map((o) => (o.id === orderId ? { ...o, orderStatus: status } : o))
-    );
+  const updateOrderStatus = async (orderId: string, status: Order['orderStatus']): Promise<boolean> => {
+    const res = await apiRequest<{ order?: Order }>('/api/admin/orders', {
+      method: 'PATCH',
+      body: JSON.stringify({ orderId, orderStatus: status }),
+    });
 
-    if (supabase) {
-      supabase
-        .from('orders')
-        .update({ order_status: status })
-        .eq('id', orderId)
-        .then(({ error }) => {
-          if (error) {
-            console.error('Failed to update order status:', error);
-            showToast('Failed to update order in database', 'error');
-          }
-        });
+    if (!res.ok || !res.data.order) {
+      showToast(res.data.error || 'Failed to update order status', 'error');
+      return false;
     }
 
+    setOrders((prev) => prev.map((o) => (o.id === orderId ? res.data.order! : o)));
     showToast(`Order status updated to ${status}`, 'success');
+    return true;
   };
 
   const getOrderById = (orderId: string) => {
     return orders.find((o) => o.id === orderId || o.orderNumber === orderId);
   };
 
+  // Updates in-memory product ratings immediately after review submission; Postgres trigger persists in DB
+  const syncSingleProductRating = (productId: string, nextReviews: ProductReview[]) => {
+    const stats = computeProductReviewStats(productId, nextReviews);
+    setProducts((prev) =>
+      prev.map((p) => (p.id === productId ? { ...p, ...stats } : p))
+    );
+  };
+
   // Reviews
-  const addReview = (reviewData: Omit<ProductReview, 'id' | 'createdAt'>) => {
-    const id = 'rev-' + Date.now();
+  const addReview = async (reviewData: Omit<ProductReview, 'id' | 'createdAt'>): Promise<boolean> => {
+    const clampedRating = Math.min(5, Math.max(1, Math.round(Number(reviewData.rating) || 5)));
     const newRev: ProductReview = {
       ...reviewData,
-      id,
+      userId: user?.id,
+      userName: reviewData.userName.trim(),
+      title: reviewData.title.trim(),
+      comment: reviewData.comment.trim(),
+      rating: clampedRating,
+      id: `rev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       createdAt: new Date().toISOString().split('T')[0],
     };
-    setReviews((prev) => [newRev, ...prev]);
 
     if (supabase) {
-      supabase
-        .from('reviews')
-        .insert(reviewToRow(newRev))
-        .then(({ error }) => {
-          if (error) {
-            console.error('Failed to save review:', error);
-            showToast('Failed to save review to database', 'error');
-          }
-        });
+      const { error } = await supabase.from('reviews').insert(reviewToRow(newRev));
+      if (error) {
+        console.error('Failed to save review:', error);
+        showToast('Failed to save review to database', 'error');
+        return false;
+      }
     }
 
-    // Recalculate product rating
-    const prodReviews = [...reviews.filter((r) => r.productId === reviewData.productId), newRev];
-    const avg = prodReviews.reduce((acc, r) => acc + r.rating, 0) / prodReviews.length;
-    updateProduct(reviewData.productId, {
-      rating: parseFloat(avg.toFixed(1)),
-      reviewCount: prodReviews.length,
-    });
-
+    const nextReviews = [newRev, ...reviews];
+    setReviews(nextReviews);
+    syncSingleProductRating(reviewData.productId, nextReviews);
     showToast('Thank you for your review!', 'success');
+    return true;
+  };
+
+  const deleteReview = async (reviewId: string): Promise<boolean> => {
+    const target = reviews.find((r) => r.id === reviewId);
+    if (!target) return false;
+
+    if (supabase) {
+      const { error } = await supabase.from('reviews').delete().eq('id', reviewId);
+      if (error) {
+        console.error('Failed to delete review:', error);
+        showToast('Failed to delete review from database', 'error');
+        return false;
+      }
+    }
+
+    const nextReviews = reviews.filter((r) => r.id !== reviewId);
+    setReviews(nextReviews);
+    syncSingleProductRating(target.productId, nextReviews);
+    showToast('Review removed', 'info');
+    return true;
   };
 
   const getProductReviews = (productId: string) => {
-    return reviews.filter((r) => r.productId === productId);
+    return reviews
+      .filter((r) => r.productId === productId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  };
+
+  const getProductRatingStats = (productId: string) => {
+    return computeProductReviewStats(productId, reviews);
   };
 
   // Banners
@@ -754,10 +1020,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const loginWithOAuth = async (
-    provider: 'google'
+    provider: 'google',
+    redirectPath?: string
   ): Promise<{ success: boolean; message: string }> => {
     if (!isSupabaseConfigured() || !supabase) {
       return { success: false, message: 'Authentication is not configured' };
+    }
+    if (typeof window !== 'undefined' && redirectPath && redirectPath.startsWith('/') && !redirectPath.startsWith('//')) {
+      try {
+        sessionStorage.setItem(LOCAL_STORAGE_PREFIX + 'post_auth_redirect', redirectPath);
+      } catch (e) {}
     }
     const { error } = await supabase.auth.signInWithOAuth({
       provider,
@@ -769,9 +1041,43 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return { success: true, message: 'Redirecting to provider...' };
   };
 
+  const sendPasswordResetEmail = async (email: string): Promise<{ success: boolean; message: string }> => {
+    if (!isSupabaseConfigured() || !supabase) {
+      return { success: false, message: 'Authentication is not configured' };
+    }
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
+      return { success: false, message: 'Please enter your email address' };
+    }
+    const redirectTo =
+      typeof window !== 'undefined' ? `${window.location.origin}/account?mode=reset-password` : undefined;
+    const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, { redirectTo });
+    if (error) return { success: false, message: error.message };
+    return {
+      success: true,
+      message: 'Password reset email sent! Check your inbox and follow the link.',
+    };
+  };
+
+  const updatePassword = async (newPassword: string): Promise<{ success: boolean; message: string }> => {
+    if (!isSupabaseConfigured() || !supabase) {
+      return { success: false, message: 'Authentication is not configured' };
+    }
+    if (newPassword.length < 6) {
+      return { success: false, message: 'Password must be at least 6 characters long' };
+    }
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) return { success: false, message: error.message };
+    setIsPasswordRecovery(false);
+    return { success: true, message: 'Your password has been updated successfully.' };
+  };
+
+  const clearPasswordRecovery = () => setIsPasswordRecovery(false);
+
   const logout = async () => {
     if (supabase) await supabase.auth.signOut();
     setUser(null);
+    setIsPasswordRecovery(false);
     showToast('Logged out successfully', 'info');
   };
 
@@ -855,21 +1161,37 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         removeCoupon,
         addCoupon,
         deleteCoupon,
+        deliveryProviders,
+        shippingSettings,
+        primaryStore,
+        siteSettings,
+        deliveryConfigReady,
+        refreshDeliveryConfig,
+        refreshProducts,
         orders,
-        createOrder,
+        refreshMyOrders,
+        submitVerifiedOrder,
         updateOrderStatus,
         getOrderById,
         reviews,
+        catalogReady,
         addReview,
+        deleteReview,
         getProductReviews,
+        getProductRatingStats,
         banners,
         updateBanner,
         addBanner,
         deleteBanner,
         user,
+        authReady,
+        isPasswordRecovery,
+        clearPasswordRecovery,
         login,
         register,
         loginWithOAuth,
+        sendPasswordResetEmail,
+        updatePassword,
         logout,
         updateProfile,
         addAddress,

@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useStore } from '@/context/StoreContext';
+import { formatThresholdRuleLabel, matchesFreeShippingThreshold } from '@/lib/geo';
 import { 
   Trash2, 
   Plus, 
@@ -26,11 +27,14 @@ export default function CartPage() {
     subtotal, 
     discount, 
     shippingFee, 
-    tax, 
     total, 
+    shippingSettings,
+    siteSettings,
     appliedCoupon, 
     applyCoupon, 
     removeCoupon, 
+    user,
+    showToast,
     formatPrice 
   } = useStore();
 
@@ -44,9 +48,21 @@ export default function CartPage() {
     setCouponFeedback(res);
   };
 
-  const freeShippingThreshold = 1999;
-  const progressPercent = Math.min(100, Math.round((subtotal / freeShippingThreshold) * 100));
-  const amountToFreeShipping = Math.max(0, freeShippingThreshold - subtotal);
+  const threshold = shippingSettings.freeShippingThreshold || 1000;
+  const qualifyingSubtotal = shippingSettings.applyAfterDiscount
+    ? Math.max(0, subtotal - discount)
+    : subtotal;
+  const unlockedFreeShipping =
+    shippingSettings.freeShippingEnabled &&
+    matchesFreeShippingThreshold(
+      qualifyingSubtotal,
+      threshold,
+      shippingSettings.thresholdOperator
+    );
+  const progressPercent = threshold > 0 ? Math.min(100, Math.round((qualifyingSubtotal / threshold) * 100)) : 100;
+  const amountToFreeShipping = unlockedFreeShipping
+    ? 0
+    : Math.max(0, threshold - qualifyingSubtotal + (shippingSettings.thresholdOperator === 'gt' ? 1 : 0));
 
   if (cart.length === 0) {
     return (
@@ -88,21 +104,29 @@ export default function CartPage() {
         </div>
 
         {/* Free Shipping Progress */}
-        <div className="my-6 p-4 bg-neutral-50 border border-neutral-200">
-          <div className="flex justify-between text-xs font-medium mb-1.5">
-            {amountToFreeShipping > 0 ? (
-              <span>Add <strong className="text-brand-red">{formatPrice(amountToFreeShipping)}</strong> more to get <strong>FREE Express Shipping</strong>!</span>
-            ) : (
-              <span className="text-green-700 font-bold flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-green-600" /> You unlocked FREE Express All-India Shipping!
-              </span>
-            )}
-            <span className="text-neutral-500 font-semibold">{progressPercent}%</span>
+        {shippingSettings.freeShippingEnabled && (
+          <div className="my-6 p-4 bg-neutral-50 border border-neutral-200">
+            <div className="flex justify-between text-xs font-medium mb-1.5">
+              {!unlockedFreeShipping ? (
+                <span>
+                  Add <strong className="text-brand-red">{formatPrice(amountToFreeShipping)}</strong> more to qualify for{' '}
+                  <strong>FREE Courier Shipping</strong>!{' '}
+                  <span className="text-neutral-500">
+                    ({formatThresholdRuleLabel(threshold, shippingSettings.thresholdOperator)})
+                  </span>
+                </span>
+              ) : (
+                <span className="text-green-700 font-bold flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-green-600" /> You unlocked FREE Courier Shipping!
+                </span>
+              )}
+              <span className="text-neutral-500 font-semibold">{progressPercent}%</span>
+            </div>
+            <div className="w-full bg-neutral-200 h-2 overflow-hidden">
+              <div className="bg-brand-red h-full transition-all duration-300" style={{ width: `${progressPercent}%` }} />
+            </div>
           </div>
-          <div className="w-full bg-neutral-200 h-2 overflow-hidden">
-            <div className="bg-brand-red h-full transition-all duration-300" style={{ width: `${progressPercent}%` }} />
-          </div>
-        </div>
+        )}
 
         {/* Grid Layout: Items Table & Summary Sidebar */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 mt-8">
@@ -257,29 +281,29 @@ export default function CartPage() {
                 )}
 
                 <div className="flex justify-between">
-                  <span>Shipping & Delivery</span>
+                  <span>Estimated Shipping</span>
                   <span className="font-semibold text-brand-black">
                     {shippingFee === 0 ? <strong className="text-green-600 uppercase font-bold">FREE</strong> : formatPrice(shippingFee)}
                   </span>
                 </div>
 
-                <div className="flex justify-between">
-                  <span>Estimated GST (5%)</span>
-                  <span className="font-semibold text-brand-black">{formatPrice(tax)}</span>
-                </div>
-
                 <div className="flex justify-between text-base font-black text-brand-black border-t border-neutral-200 pt-3">
-                  <span>Grand Total</span>
+                  <span>Estimated Total</span>
                   <span className="text-xl text-brand-red">{formatPrice(total)}</span>
                 </div>
               </div>
 
               {/* Checkout Button */}
               <Link
-                href="/checkout"
+                href={user ? '/checkout' : '/account?redirect=/checkout'}
+                onClick={() => {
+                  if (!user) {
+                    showToast('Please sign in to proceed with your purchase.', 'info');
+                  }
+                }}
                 className="w-full btn-red py-4 text-center font-bold tracking-wider uppercase text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg"
               >
-                <span>Proceed to Secure Checkout</span>
+                <span>{user ? 'Proceed to Secure Checkout' : 'Sign In to Checkout'}</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
 
@@ -287,15 +311,19 @@ export default function CartPage() {
               <div className="space-y-2 pt-2 text-[11px] text-neutral-500 border-t border-neutral-200">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-green-600 shrink-0" />
-                  <span>256-Bit SSL Encrypted Razorpay Checkout</span>
+                  <span>Server-verified pricing, inventory & delivery validation</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Truck className="w-4 h-4 text-brand-red shrink-0" />
-                  <span>Dispatches in 24 hours with live DTDC tracking</span>
+                  <span>Courier options (ST Courier, Professional Courier, India Post) or Free Local Pickup within 5 KM</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <RotateCcw className="w-4 h-4 text-brand-red shrink-0" />
-                  <span>Doorstep 7-day pickup for returns & exchanges</span>
+                  <span>
+                    {siteSettings.returnWindowDays != null
+                      ? `${siteSettings.returnWindowDays}-day return policy (see Returns Policy)`
+                      : 'See Returns & Refunds Policy for return eligibility'}
+                  </span>
                 </div>
               </div>
             </div>

@@ -162,25 +162,25 @@ export default function AboutPage() {
         </div>
       </section>
 
-      {/* Brand Statistics Strip */}
+      {/* Brand Highlights Strip */}
       <section className="bg-brand-black text-white py-14">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
             <div>
-              <span className="text-3xl sm:text-4xl font-black text-brand-red font-display block">50,000+</span>
-              <span className="text-xs uppercase font-bold text-neutral-400 mt-1 block">Gentlemen Dressed</span>
+              <span className="text-3xl sm:text-4xl font-black text-brand-red font-display block">PIN-Verified</span>
+              <span className="text-xs uppercase font-bold text-neutral-400 mt-1 block">Courier Coverage</span>
             </div>
             <div>
               <span className="text-3xl sm:text-4xl font-black text-white font-display block">100%</span>
-              <span className="text-xs uppercase font-bold text-neutral-400 mt-1 block">Certified Mill Fabrics</span>
+              <span className="text-xs uppercase font-bold text-neutral-400 mt-1 block">Quality Checked Fabrics</span>
             </div>
             <div>
-              <span className="text-3xl sm:text-4xl font-black text-brand-red font-display block">4.9 / 5</span>
-              <span className="text-xs uppercase font-bold text-neutral-400 mt-1 block">Customer Satisfaction</span>
+              <span className="text-3xl sm:text-4xl font-black text-brand-red font-display block">3 Couriers</span>
+              <span className="text-xs uppercase font-bold text-neutral-400 mt-1 block">ST, Professional & India Post</span>
             </div>
             <div>
-              <span className="text-3xl sm:text-4xl font-black text-white font-display block">28</span>
-              <span className="text-xs uppercase font-bold text-neutral-400 mt-1 block">States Delivered Across India</span>
+              <span className="text-3xl sm:text-4xl font-black text-white font-display block">5 KM</span>
+              <span className="text-xs uppercase font-bold text-neutral-400 mt-1 block">Free Local Store Pickup</span>
             </div>
           </div>
         </div>

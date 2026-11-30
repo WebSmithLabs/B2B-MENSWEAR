@@ -17,6 +17,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
     toggleWishlist, 
     isInWishlist, 
     setQuickViewProduct, 
+    getProductRatingStats,
     formatPrice 
   } = useStore();
 
@@ -26,13 +27,15 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
   const [addedAnimation, setAddedAnimation] = useState(false);
 
   const isFavorited = isInWishlist(product.id);
+  const ratingStats = getProductRatingStats(product.id);
   const primaryImage = product.images[0];
   const secondaryImage = product.images[1] || product.images[0];
 
   const handleQuickAdd = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    addToCart(product, selectedSize, selectedColor, 1);
+    const added = addToCart(product, selectedSize, selectedColor, 1);
+    if (!added) return;
     setAddedAnimation(true);
     setTimeout(() => setAddedAnimation(false), 1500);
   };
@@ -112,11 +115,18 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
           {/* Category & Rating */}
           <div className="flex items-center justify-between text-[11px] text-neutral-400 uppercase tracking-wider mb-1">
             <span>{product.category.replace('-', ' ')}</span>
-            <div className="flex items-center text-amber-500 font-bold gap-1">
-              <Star className="w-3 h-3 fill-amber-500" />
-              <span className="text-neutral-800">{product.rating}</span>
-              <span className="text-neutral-400 font-normal">({product.reviewCount})</span>
-            </div>
+            {ratingStats.reviewCount > 0 ? (
+              <div className="flex items-center text-amber-500 font-bold gap-1">
+                <Star className="w-3 h-3 fill-amber-500" />
+                <span className="text-neutral-800">{ratingStats.rating.toFixed(1)}</span>
+                <span className="text-neutral-400 font-normal">({ratingStats.reviewCount})</span>
+              </div>
+            ) : (
+              <div className="flex items-center text-neutral-400 gap-1">
+                <Star className="w-3 h-3 text-neutral-300" />
+                <span className="text-[10px] font-normal normal-case">No reviews</span>
+              </div>
+            )}
           </div>
 
           {/* Title */}

@@ -1,4 +1,19 @@
-import { Product, Category, Coupon, ProductReview, Banner, Order } from '@/types';
+import {
+  Product,
+  Category,
+  Coupon,
+  ProductReview,
+  Banner,
+  Order,
+  DeliveryProvider,
+  DeliveryPincode,
+  PincodeCourierAvailability,
+  StoreLocation,
+  ShippingSettings,
+  SiteSettings,
+  Shipment,
+  ShipmentEvent,
+} from '@/types';
 
 type Row = Record<string, any>;
 
@@ -20,7 +35,7 @@ export const productFromRow = (row: Row): Product => ({
   sizes: Array.isArray(row.sizes) ? row.sizes : [],
   colors: Array.isArray(row.colors) ? row.colors : [],
   stock: row.stock ?? 0,
-  rating: Number(row.rating) || 5,
+  rating: row.rating != null ? Number(row.rating) : 0,
   reviewCount: row.review_count ?? 0,
   createdAt: row.created_at ? String(row.created_at).split('T')[0] : '',
 });
@@ -94,6 +109,7 @@ export const couponToRow = (c: Coupon): Row => ({
 export const reviewFromRow = (row: Row): ProductReview => ({
   id: row.id,
   productId: row.product_id,
+  userId: row.user_id ?? undefined,
   userName: row.user_name,
   rating: row.rating,
   title: row.title ?? '',
@@ -105,6 +121,7 @@ export const reviewFromRow = (row: Row): ProductReview => ({
 export const reviewToRow = (r: Omit<ProductReview, 'id' | 'createdAt'> & { id?: string }): Row => ({
   ...(r.id ? { id: r.id } : {}),
   product_id: r.productId,
+  ...(r.userId ? { user_id: r.userId } : {}),
   user_name: r.userName,
   rating: r.rating,
   title: r.title,
@@ -136,30 +153,44 @@ export const bannerToRow = (b: Partial<Banner> & { id?: string }): Row => {
   return row;
 };
 
-export const orderFromRow = (row: Row): Order => ({
-  id: row.id,
-  orderNumber: row.order_number,
-  createdAt: row.created_at ?? '',
-  customer: row.customer ?? { name: '', email: '', phone: '' },
-  shippingAddress: row.shipping_address,
-  items: Array.isArray(row.items) ? row.items : [],
-  subtotal: Number(row.subtotal) || 0,
-  discount: Number(row.discount) || 0,
-  couponCode: row.coupon_code ?? undefined,
-  shippingFee: Number(row.shipping_fee) || 0,
-  tax: Number(row.tax) || 0,
-  total: Number(row.total) || 0,
-  paymentMethod: row.payment_method ?? 'cod',
-  paymentStatus: row.payment_status ?? 'pending',
-  paymentId: row.payment_id ?? undefined,
-  orderStatus: row.order_status ?? 'Processing',
-  trackingNumber: row.tracking_number ?? '',
-  estimatedDelivery: row.estimated_delivery ?? '',
-});
+export const orderFromRow = (row: Row): Order => {
+  const rawShipment = Array.isArray(row.shipments) ? row.shipments[0] : row.shipments || row.shipment;
+  return {
+    id: row.id,
+    orderNumber: row.order_number,
+    userId: row.user_id ?? null,
+    createdAt: row.created_at ?? '',
+    customer: row.customer ?? { name: '', email: '', phone: '' },
+    shippingAddress: row.shipping_address,
+    items: Array.isArray(row.items) ? row.items : [],
+    subtotal: Number(row.subtotal) || 0,
+    discount: Number(row.discount) || 0,
+    couponCode: row.coupon_code ?? undefined,
+    shippingFee: Number(row.shipping_fee) || 0,
+    tax: Number(row.tax) || 0,
+    total: Number(row.total) || 0,
+    paymentMethod: row.payment_method ?? 'cod',
+    paymentStatus: row.payment_status ?? 'pending',
+    paymentId: row.payment_id ?? undefined,
+    paymentProvider: row.payment_provider ?? null,
+    gatewayOrderId: row.gateway_order_id ?? null,
+    orderStatus: row.order_status ?? 'Processing',
+    trackingNumber: row.tracking_number ?? '',
+    estimatedDelivery: row.estimated_delivery ?? '',
+    deliveryMethodCode: row.delivery_method_code ?? 'st_courier',
+    deliveryMethodName: row.delivery_method_name ?? '',
+    deliverySnapshot: row.delivery_snapshot ?? undefined,
+    shippingPincode: row.shipping_pincode ?? row.shipping_address?.pincode ?? undefined,
+    pickupStoreId: row.pickup_store_id ?? null,
+    pickupDistanceKm: row.pickup_distance_km != null ? Number(row.pickup_distance_km) : null,
+    shipment: rawShipment ? shipmentFromRow(rawShipment) : undefined,
+  };
+};
 
 export const orderToRow = (o: Order): Row => ({
   id: o.id,
   order_number: o.orderNumber,
+  user_id: o.userId ?? null,
   customer: o.customer,
   shipping_address: o.shippingAddress,
   items: o.items,
@@ -172,8 +203,132 @@ export const orderToRow = (o: Order): Row => ({
   payment_method: o.paymentMethod,
   payment_status: o.paymentStatus,
   payment_id: o.paymentId ?? null,
+  payment_provider: o.paymentProvider ?? null,
+  gateway_order_id: o.gatewayOrderId ?? null,
   order_status: o.orderStatus,
-  tracking_number: o.trackingNumber,
-  estimated_delivery: o.estimatedDelivery,
+  tracking_number: o.trackingNumber ?? '',
+  estimated_delivery: o.estimatedDelivery ?? '',
+  delivery_method_code: o.deliveryMethodCode ?? 'st_courier',
+  delivery_method_name: o.deliveryMethodName ?? '',
+  delivery_snapshot: o.deliverySnapshot ?? {},
+  shipping_pincode: o.shippingPincode ?? o.shippingAddress?.pincode ?? null,
+  pickup_store_id: o.pickupStoreId ?? null,
+  pickup_distance_km: o.pickupDistanceKm ?? null,
   created_at: o.createdAt,
+});
+
+export const deliveryProviderFromRow = (row: Row): DeliveryProvider => ({
+  id: row.id,
+  code: row.code,
+  name: row.name,
+  displayName: row.display_name || row.name,
+  description: row.description ?? '',
+  isEnabled: Boolean(row.is_enabled),
+  defaultShippingCharge: Number(row.default_shipping_charge) || 0,
+  trackingUrlTemplate: row.tracking_url_template ?? null,
+  officialTrackingPage: row.official_tracking_page ?? null,
+  adminNotes: row.admin_notes ?? undefined,
+  sortOrder: Number(row.sort_order) || 0,
+});
+
+export const pincodeAvailabilityFromRow = (row: Row): PincodeCourierAvailability => ({
+  id: row.id,
+  pincodeId: row.pincode_id,
+  providerId: row.provider_id,
+  providerCode: row.delivery_providers?.code ?? row.provider_code ?? undefined,
+  providerName: row.delivery_providers?.display_name ?? row.delivery_providers?.name ?? row.provider_name ?? undefined,
+  verificationStatus: row.verification_status ?? 'not_verified',
+  isServiceable: Boolean(row.is_serviceable),
+  shippingCharge: row.shipping_charge != null ? Number(row.shipping_charge) : null,
+  estimatedDays: row.estimated_days ?? null,
+});
+
+export const deliveryPincodeFromRow = (row: Row): DeliveryPincode => ({
+  id: row.id,
+  pincode: String(row.pincode ?? ''),
+  city: row.city ?? '',
+  state: row.state ?? '',
+  isActive: Boolean(row.is_active),
+  createdAt: row.created_at ?? undefined,
+  updatedAt: row.updated_at ?? undefined,
+  availability: Array.isArray(row.pincode_courier_availability)
+    ? row.pincode_courier_availability.map(pincodeAvailabilityFromRow)
+    : undefined,
+});
+
+export const storeLocationFromRow = (row: Row): StoreLocation => ({
+  id: row.id,
+  code: row.code ?? 'primary',
+  storeName: row.store_name ?? '',
+  address: row.address ?? '',
+  city: row.city ?? '',
+  state: row.state ?? '',
+  pincode: row.pincode ?? '',
+  latitude: row.latitude != null ? Number(row.latitude) : null,
+  longitude: row.longitude != null ? Number(row.longitude) : null,
+  pickupRadiusKm: row.pickup_radius_km != null ? Number(row.pickup_radius_km) : 5,
+  isActive: Boolean(row.is_active),
+  openingHours: row.opening_hours ?? '',
+  pickupInstructions: row.pickup_instructions ?? '',
+  contactPhone: row.contact_phone ?? '',
+  contactEmail: row.contact_email ?? '',
+});
+
+export const shippingSettingsFromRow = (row: Row): ShippingSettings => ({
+  id: row.id,
+  freeShippingEnabled: row.free_shipping_enabled ?? true,
+  freeShippingThreshold: row.free_shipping_threshold != null ? Number(row.free_shipping_threshold) : 1000,
+  thresholdOperator: row.threshold_operator === 'gte' ? 'gte' : 'gt',
+  applicableMethods: Array.isArray(row.applicable_methods)
+    ? row.applicable_methods
+    : ['st_courier', 'professional_courier', 'india_post'],
+  applyAfterDiscount: Boolean(row.apply_after_discount),
+  pickupEnabled: row.pickup_enabled ?? true,
+  pickupRadiusKm: row.pickup_radius_km != null ? Number(row.pickup_radius_km) : 5,
+  unverifiedPincodePolicy: row.unverified_pincode_policy === 'admin_manual_review' ? 'admin_manual_review' : 'block',
+});
+
+export const siteSettingsFromRow = (row: Row): SiteSettings => ({
+  id: row.id,
+  legalBusinessName: row.legal_business_name ?? 'B2B MENSWEAR',
+  brandName: row.brand_name ?? 'B2B MENSWEAR',
+  supportEmail: row.support_email ?? '',
+  supportPhone: row.support_phone ?? '',
+  supportHours: row.support_hours ?? '',
+  registeredAddress: row.registered_address ?? '',
+  gstNumber: row.gst_number ?? '',
+  businessRegistrationNumber: row.business_registration_number ?? '',
+  returnWindowDays: row.return_window_days != null ? Number(row.return_window_days) : null,
+  cancellationWindowHours: row.cancellation_window_hours != null ? Number(row.cancellation_window_hours) : null,
+  refundProcessingDays: row.refund_processing_days ?? '',
+});
+
+export const shipmentEventFromRow = (row: Row): ShipmentEvent => ({
+  id: row.id,
+  shipmentId: row.shipment_id,
+  status: row.status,
+  description: row.description ?? '',
+  location: row.location ?? '',
+  createdAt: row.created_at ?? '',
+});
+
+export const shipmentFromRow = (row: Row): Shipment => ({
+  id: row.id,
+  orderId: row.order_id,
+  providerId: row.provider_id ?? null,
+  providerCode: row.provider_code ?? null,
+  providerName: row.provider_name ?? '',
+  trackingNumber: row.tracking_number ?? '',
+  trackingUrl: row.tracking_url ?? '',
+  shipmentStatus: row.shipment_status ?? 'Not Booked',
+  bookingDate: row.booking_date ?? null,
+  courierNotes: row.courier_notes ?? '',
+  shippedAt: row.shipped_at ?? null,
+  deliveredAt: row.delivered_at ?? null,
+  updatedAt: row.updated_at ?? undefined,
+  events: Array.isArray(row.shipment_events)
+    ? row.shipment_events
+        .map(shipmentEventFromRow)
+        .sort((a: ShipmentEvent, b: ShipmentEvent) => b.createdAt.localeCompare(a.createdAt))
+    : undefined,
 });

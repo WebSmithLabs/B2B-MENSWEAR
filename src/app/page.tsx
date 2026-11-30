@@ -5,6 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useStore } from '@/context/StoreContext';
 import { ProductCard } from '@/components/product/ProductCard';
+import { formatThresholdRuleLabel } from '@/lib/geo';
 import { Banner } from '@/types';
 import { 
   ArrowRight, 
@@ -31,7 +32,7 @@ const DEFAULT_BANNER: Banner = {
 };
 
 export default function HomePage() {
-  const { products, categories, banners } = useStore();
+  const { products, categories, banners, reviews, shippingSettings, siteSettings } = useStore();
   const [currentBannerIndex, setCurrentBannerIndex] = useState(0);
 
   // Only active banners rotate; fall back to a default hero when none exist
@@ -156,8 +157,15 @@ export default function HomePage() {
                 <Truck className="w-5 h-5" />
               </div>
               <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-brand-black">Complimentary Shipping</h4>
-                <p className="text-[11px] text-neutral-500">Free express delivery over ₹1,999</p>
+                <h4 className="text-xs font-bold uppercase tracking-wider text-brand-black">Verified Courier &amp; Pickup</h4>
+                <p className="text-[11px] text-neutral-500">
+                  {shippingSettings.freeShippingEnabled
+                    ? formatThresholdRuleLabel(
+                        shippingSettings.freeShippingThreshold,
+                        shippingSettings.thresholdOperator
+                      )
+                    : 'PIN-verified Indian courier options'}
+                </p>
               </div>
             </div>
 
@@ -167,7 +175,7 @@ export default function HomePage() {
               </div>
               <div>
                 <h4 className="text-xs font-bold uppercase tracking-wider text-brand-black">Supima & Italian Wool</h4>
-                <p className="text-[11px] text-neutral-500">100% certified luxury fabric mills</p>
+                <p className="text-[11px] text-neutral-500">Curated menswear fabrics &amp; tailoring</p>
               </div>
             </div>
 
@@ -176,8 +184,12 @@ export default function HomePage() {
                 <RotateCcw className="w-5 h-5" />
               </div>
               <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-brand-black">7-Day Free Returns</h4>
-                <p className="text-[11px] text-neutral-500">Doorstep pickup & quick refund</p>
+                <h4 className="text-xs font-bold uppercase tracking-wider text-brand-black">Clear Returns</h4>
+                <p className="text-[11px] text-neutral-500">
+                  {siteSettings.returnWindowDays != null
+                    ? `${siteSettings.returnWindowDays}-day return eligibility`
+                    : 'Transparent store return policy'}
+                </p>
               </div>
             </div>
 
@@ -186,8 +198,8 @@ export default function HomePage() {
                 <Clock className="w-5 h-5" />
               </div>
               <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-brand-black">VIP Concierge Service</h4>
-                <p className="text-[11px] text-neutral-500">Direct WhatsApp stylist assistance</p>
+                <h4 className="text-xs font-bold uppercase tracking-wider text-brand-black">5 KM Local Pickup</h4>
+                <p className="text-[11px] text-neutral-500">Free store collection within pickup radius</p>
               </div>
             </div>
           </div>
@@ -417,9 +429,9 @@ export default function HomePage() {
                   </p>
                 </div>
                 <div className="border-l-2 border-brand-red pl-4">
-                  <h4 className="text-2xl font-black text-white">50,000+</h4>
+                  <h4 className="text-2xl font-black text-white">5 KM</h4>
                   <p className="text-xs text-neutral-400 uppercase tracking-wider font-semibold mt-0.5">
-                    Orders Delivered In India
+                    Free Local Pickup & PIN-Verified Delivery
                   </p>
                 </div>
               </div>
@@ -449,74 +461,120 @@ export default function HomePage() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="p-6 bg-neutral-50 border border-neutral-200 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center gap-1 text-amber-500 mb-3">
-                {[...Array(5)].map((_, i) => (
-                  <Star key={i} className="w-4 h-4 fill-amber-500" />
-                ))}
+          {reviews.length > 0 ? (
+            reviews.slice(0, 3).map((rev) => {
+              const reviewedProduct = products.find((p) => p.id === rev.productId);
+              return (
+                <div key={rev.id} className="p-6 bg-neutral-50 border border-neutral-200 flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center gap-1 text-amber-500 mb-3">
+                      {[...Array(5)].map((_, i) => (
+                        <Star
+                          key={i}
+                          className={`w-4 h-4 ${i < rev.rating ? 'fill-amber-500' : 'text-neutral-300'}`}
+                        />
+                      ))}
+                    </div>
+                    <h4 className="text-sm font-bold text-brand-black uppercase tracking-tight mb-2">
+                      &ldquo;{rev.title}&rdquo;
+                    </h4>
+                    <p className="text-xs text-neutral-600 leading-relaxed">
+                      {rev.comment}
+                    </p>
+                  </div>
+                  <div className="mt-6 pt-4 border-t border-neutral-200 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <span className="text-xs font-bold text-brand-black block truncate">{rev.userName}</span>
+                      {reviewedProduct ? (
+                        <Link
+                          href={`/shop/${reviewedProduct.slug}#reviews`}
+                          className="text-[10px] text-brand-red hover:underline uppercase font-semibold block truncate"
+                        >
+                          {reviewedProduct.name}
+                        </Link>
+                      ) : (
+                        <span className="text-[10px] text-neutral-400 uppercase">
+                          {rev.verifiedPurchase ? 'Verified Buyer' : 'Customer Review'}
+                        </span>
+                      )}
+                    </div>
+                    {rev.verifiedPurchase && <CheckCircle2 className="w-4 h-4 text-green-600 shrink-0" />}
+                  </div>
+                </div>
+              );
+            })
+          ) : (
+            <>
+              <div className="p-6 bg-neutral-50 border border-neutral-200 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center gap-1 text-amber-500 mb-3">
+                    {[...Array(5)].map((_, i) => (
+                      <Star key={i} className="w-4 h-4 fill-amber-500" />
+                    ))}
+                  </div>
+                  <h4 className="text-sm font-bold text-brand-black uppercase tracking-tight mb-2">
+                    &ldquo;Tailoring rivals Savile Row imports&rdquo;
+                  </h4>
+                  <p className="text-xs text-neutral-600 leading-relaxed">
+                    The Sovereign Midnight Blazer fitted like it was custom made for me right out of the box. Exceptional merino wool drape and subtle red lapel stitch detail.
+                  </p>
+                </div>
+                <div className="mt-6 pt-4 border-t border-neutral-200 flex items-center justify-between">
+                  <div>
+                    <span className="text-xs font-bold text-brand-black block">Aditya Roy Kapur</span>
+                    <span className="text-[10px] text-neutral-400 uppercase">Bengaluru • Verified Buyer</span>
+                  </div>
+                  <CheckCircle2 className="w-4 h-4 text-green-600" />
+                </div>
               </div>
-              <h4 className="text-sm font-bold text-brand-black uppercase tracking-tight mb-2">
-                &ldquo;Tailoring rivals Savile Row imports&rdquo;
-              </h4>
-              <p className="text-xs text-neutral-600 leading-relaxed">
-                The Sovereign Midnight Blazer fitted like it was custom made for me right out of the box. Exceptional merino wool drape and subtle red lapel stitch detail.
-              </p>
-            </div>
-            <div className="mt-6 pt-4 border-t border-neutral-200 flex items-center justify-between">
-              <div>
-                <span className="text-xs font-bold text-brand-black block">Aditya Roy Kapur</span>
-                <span className="text-[10px] text-neutral-400 uppercase">Bengaluru • Verified Buyer</span>
-              </div>
-              <CheckCircle2 className="w-4 h-4 text-green-600" />
-            </div>
-          </div>
 
-          <div className="p-6 bg-neutral-50 border border-neutral-200 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center gap-1 text-amber-500 mb-3">
-                {[...Array(5)].map((_, i) => (
-                  <Star key={i} className="w-4 h-4 fill-amber-500" />
-                ))}
+              <div className="p-6 bg-neutral-50 border border-neutral-200 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center gap-1 text-amber-500 mb-3">
+                    {[...Array(5)].map((_, i) => (
+                      <Star key={i} className="w-4 h-4 fill-amber-500" />
+                    ))}
+                  </div>
+                  <h4 className="text-sm font-bold text-brand-black uppercase tracking-tight mb-2">
+                    &ldquo;Supima cotton that stays brand new&rdquo;
+                  </h4>
+                  <p className="text-xs text-neutral-600 leading-relaxed">
+                    I bought 4 of the Monochrome Supima T-Shirts. The collar doesn&apos;t wrinkle or lose shape after machine wash. The crimson red and pitch black colors are deep and rich.
+                  </p>
+                </div>
+                <div className="mt-6 pt-4 border-t border-neutral-200 flex items-center justify-between">
+                  <div>
+                    <span className="text-xs font-bold text-brand-black block">Kabir Vashisht</span>
+                    <span className="text-[10px] text-neutral-400 uppercase">Mumbai • Verified Buyer</span>
+                  </div>
+                  <CheckCircle2 className="w-4 h-4 text-green-600" />
+                </div>
               </div>
-              <h4 className="text-sm font-bold text-brand-black uppercase tracking-tight mb-2">
-                &ldquo;Supima cotton that stays brand new&rdquo;
-              </h4>
-              <p className="text-xs text-neutral-600 leading-relaxed">
-                I bought 4 of the Monochrome Supima T-Shirts. The collar doesn&apos;t wrinkle or lose shape after machine wash. The crimson red and pitch black colors are deep and rich.
-              </p>
-            </div>
-            <div className="mt-6 pt-4 border-t border-neutral-200 flex items-center justify-between">
-              <div>
-                <span className="text-xs font-bold text-brand-black block">Kabir Vashisht</span>
-                <span className="text-[10px] text-neutral-400 uppercase">Mumbai • Verified Buyer</span>
-              </div>
-              <CheckCircle2 className="w-4 h-4 text-green-600" />
-            </div>
-          </div>
 
-          <div className="p-6 bg-neutral-50 border border-neutral-200 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center gap-1 text-amber-500 mb-3">
-                {[...Array(5)].map((_, i) => (
-                  <Star key={i} className="w-4 h-4 fill-amber-500" />
-                ))}
+              <div className="p-6 bg-neutral-50 border border-neutral-200 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center gap-1 text-amber-500 mb-3">
+                    {[...Array(5)].map((_, i) => (
+                      <Star key={i} className="w-4 h-4 fill-amber-500" />
+                    ))}
+                  </div>
+                  <h4 className="text-sm font-bold text-brand-black uppercase tracking-tight mb-2">
+                    &ldquo;Unbelievable leather craftsmanship&rdquo;
+                  </h4>
+                  <p className="text-xs text-neutral-600 leading-relaxed">
+                    The Vanguard Biker Jacket is heavyweight, soft, and lined with crimson satin. Deliveries were packed in luxury garment bags. Truly impressed with B2B Mens Wear.
+                  </p>
+                </div>
+                <div className="mt-6 pt-4 border-t border-neutral-200 flex items-center justify-between">
+                  <div>
+                    <span className="text-xs font-bold text-brand-black block">Pranav Singhania</span>
+                    <span className="text-[10px] text-neutral-400 uppercase">Delhi NCR • Verified Buyer</span>
+                  </div>
+                  <CheckCircle2 className="w-4 h-4 text-green-600" />
+                </div>
               </div>
-              <h4 className="text-sm font-bold text-brand-black uppercase tracking-tight mb-2">
-                &ldquo;Unbelievable leather craftsmanship&rdquo;
-              </h4>
-              <p className="text-xs text-neutral-600 leading-relaxed">
-                The Vanguard Biker Jacket is heavyweight, soft, and lined with crimson satin. Deliveries were packed in luxury garment bags. Truly impressed with B2B Mens Wear.
-              </p>
-            </div>
-            <div className="mt-6 pt-4 border-t border-neutral-200 flex items-center justify-between">
-              <div>
-                <span className="text-xs font-bold text-brand-black block">Pranav Singhania</span>
-                <span className="text-[10px] text-neutral-400 uppercase">Delhi NCR • Verified Buyer</span>
-              </div>
-              <CheckCircle2 className="w-4 h-4 text-green-600" />
-            </div>
-          </div>
+            </>
+          )}
         </div>
       </section>
     </div>

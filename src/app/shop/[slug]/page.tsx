@@ -1,6 +1,8 @@
 import ProductDetailClient from './ProductDetailClient';
 import { getProductStaticParams } from '@/lib/staticParams';
 
+export const dynamicParams = true;
+
 export function generateStaticParams() {
   return getProductStaticParams();
 }

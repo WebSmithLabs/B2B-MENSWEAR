@@ -1,5 +1,10 @@
 -- ================================================================
--- B2B MENS WEAR - SUPABASE POSTGRESQL SCHEMA & SEED SCRIPT
+-- B2B MENS WEAR - SUPABASE POSTGRESQL BASE SCHEMA
+-- NOTE: Incremental production schema changes & RLS hardening live in:
+--   supabase/migrations/202611300001_delivery_shipping_pickup.sql
+--   supabase/migrations/202611300002_orders_shipments_payments.sql
+--   supabase/migrations/202611300003_rls_hardening.sql
+-- Apply those migrations in order after this base schema.
 -- ================================================================
 
 -- 1. EXTENSIONS

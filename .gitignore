@@ -6,5 +6,6 @@ out
 out/
 .wrangler
 .env*
+!.env.example
 .DS_Store
 *.tsbuildinfo

@@ -75,9 +75,214 @@ export interface OrderItem {
   quantity: number;
 }
 
+export type CourierCode = 'st_courier' | 'professional_courier' | 'india_post';
+export type DeliveryMethodCode = CourierCode | 'local_pickup';
+export type PincodeVerificationStatus = 'verified_available' | 'not_serviceable' | 'not_verified';
+export type ThresholdOperator = 'gt' | 'gte';
+export type OrderStatus =
+  | 'Pending Payment'
+  | 'Confirmed'
+  | 'Processing'
+  | 'Ready for Pickup'
+  | 'Shipped'
+  | 'Out for Delivery'
+  | 'Delivered'
+  | 'Cancelled'
+  | 'Returned';
+export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'refunded';
+export type PaymentMethod = 'razorpay' | 'cashfree' | 'cod' | 'upi' | 'whatsapp';
+export type ShipmentStatus =
+  | 'Not Booked'
+  | 'Booked'
+  | 'Shipped'
+  | 'In Transit'
+  | 'Out for Delivery'
+  | 'Delivered'
+  | 'Delivery Failed'
+  | 'Returned to Origin';
+
+export interface DeliveryProvider {
+  id: string;
+  code: CourierCode;
+  name: string;
+  displayName: string;
+  description: string;
+  isEnabled: boolean;
+  defaultShippingCharge: number;
+  trackingUrlTemplate?: string | null;
+  officialTrackingPage?: string | null;
+  adminNotes?: string;
+  sortOrder: number;
+}
+
+export interface DeliveryPincode {
+  id: string;
+  pincode: string;
+  city: string;
+  state: string;
+  isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+  availability?: PincodeCourierAvailability[];
+}
+
+export interface PincodeCourierAvailability {
+  id: string;
+  pincodeId: string;
+  providerId: string;
+  providerCode?: CourierCode;
+  providerName?: string;
+  verificationStatus: PincodeVerificationStatus;
+  isServiceable: boolean;
+  shippingCharge: number | null;
+  estimatedDays?: string | null;
+}
+
+export interface StoreLocation {
+  id: string;
+  code: string;
+  storeName: string;
+  address: string;
+  city: string;
+  state: string;
+  pincode: string;
+  latitude: number | null;
+  longitude: number | null;
+  pickupRadiusKm: number;
+  isActive: boolean;
+  openingHours: string;
+  pickupInstructions: string;
+  contactPhone: string;
+  contactEmail: string;
+}
+
+export interface ShippingSettings {
+  id: string;
+  freeShippingEnabled: boolean;
+  freeShippingThreshold: number;
+  thresholdOperator: ThresholdOperator;
+  applicableMethods: string[];
+  applyAfterDiscount: boolean;
+  pickupEnabled: boolean;
+  pickupRadiusKm: number;
+  unverifiedPincodePolicy: 'block' | 'admin_manual_review';
+}
+
+export interface SiteSettings {
+  id: string;
+  legalBusinessName: string;
+  brandName: string;
+  supportEmail: string;
+  supportPhone: string;
+  supportHours: string;
+  registeredAddress: string;
+  gstNumber: string;
+  businessRegistrationNumber: string;
+  returnWindowDays: number | null;
+  cancellationWindowHours: number | null;
+  refundProcessingDays: string;
+}
+
+export interface ShipmentEvent {
+  id: string;
+  shipmentId: string;
+  status: string;
+  description: string;
+  location?: string;
+  createdAt: string;
+}
+
+export interface Shipment {
+  id: string;
+  orderId: string;
+  providerId?: string | null;
+  providerCode?: DeliveryMethodCode | null;
+  providerName: string;
+  trackingNumber: string;
+  trackingUrl: string;
+  shipmentStatus: ShipmentStatus;
+  bookingDate?: string | null;
+  courierNotes?: string;
+  shippedAt?: string | null;
+  deliveredAt?: string | null;
+  updatedAt?: string;
+  events?: ShipmentEvent[];
+}
+
+export interface DeliverySnapshot {
+  methodCode: DeliveryMethodCode;
+  methodName: string;
+  pincode?: string;
+  verificationStatus?: PincodeVerificationStatus;
+  baseCharge: number;
+  appliedCharge: number;
+  freeShippingApplied: boolean;
+  freeShippingRuleSummary?: string;
+  courierCostBorneByStore?: boolean;
+  pickupStoreId?: string;
+  pickupStoreName?: string;
+  pickupAddress?: string;
+  distanceKm?: number;
+  estimatedDays?: string | null;
+}
+
+export interface CourierOptionQuote {
+  providerId: string;
+  code: CourierCode;
+  name: string;
+  displayName: string;
+  description: string;
+  verificationStatus: PincodeVerificationStatus;
+  serviceable: boolean;
+  baseCharge: number;
+  finalCharge: number;
+  freeShippingApplied: boolean;
+  estimatedDays?: string | null;
+  officialTrackingPage?: string | null;
+  trackingUrlTemplate?: string | null;
+}
+
+export interface PickupEligibilityResult {
+  eligible: boolean;
+  reason: string;
+  distanceKm: number | null;
+  radiusKm: number;
+  store: StoreLocation | null;
+  requiresLocationPermission: boolean;
+}
+
+export interface PincodeCheckResult {
+  validFormat: boolean;
+  pincode: string;
+  foundInDatabase: boolean;
+  isActive: boolean;
+  city: string;
+  state: string;
+  overallStatus: PincodeVerificationStatus;
+  message: string;
+  couriers: CourierOptionQuote[];
+}
+
+export interface ServerQuoteResult {
+  items: OrderItem[];
+  subtotal: number;
+  discount: number;
+  couponCode: string | null;
+  shippingFee: number;
+  baseShippingFee: number;
+  freeShippingApplied: boolean;
+  freeShippingRuleSummary: string;
+  tax: number;
+  total: number;
+  deliveryMethodCode: DeliveryMethodCode;
+  deliveryMethodName: string;
+  deliverySnapshot: DeliverySnapshot;
+}
+
 export interface Order {
   id: string;
   orderNumber: string;
+  userId?: string | null;
   createdAt: string;
   customer: {
     name: string;
@@ -92,12 +297,21 @@ export interface Order {
   shippingFee: number;
   tax: number;
   total: number;
-  paymentMethod: 'razorpay' | 'cod' | 'upi' | 'whatsapp';
-  paymentStatus: 'paid' | 'pending' | 'failed';
+  paymentMethod: PaymentMethod;
+  paymentStatus: PaymentStatus;
   paymentId?: string;
-  orderStatus: 'Processing' | 'Confirmed' | 'Shipped' | 'Out for Delivery' | 'Delivered' | 'Cancelled';
+  paymentProvider?: string | null;
+  gatewayOrderId?: string | null;
+  orderStatus: OrderStatus;
   trackingNumber: string;
   estimatedDelivery: string;
+  deliveryMethodCode?: DeliveryMethodCode;
+  deliveryMethodName?: string;
+  deliverySnapshot?: DeliverySnapshot;
+  shippingPincode?: string;
+  pickupStoreId?: string | null;
+  pickupDistanceKm?: number | null;
+  shipment?: Shipment | null;
 }
 
 export interface Coupon {
@@ -113,6 +327,7 @@ export interface Coupon {
 export interface ProductReview {
   id: string;
   productId: string;
+  userId?: string;
   userName: string;
   rating: number;
   title: string;

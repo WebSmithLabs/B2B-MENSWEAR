@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useStore } from '@/context/StoreContext';
+import { formatThresholdRuleLabel } from '@/lib/geo';
 import { 
   Phone, 
   Mail, 
@@ -12,11 +13,25 @@ import {
   Send, 
   CheckCircle2, 
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  ExternalLink
 } from 'lucide-react';
 
 export default function ContactPage() {
-  const { showToast } = useStore();
+  const { showToast, siteSettings, primaryStore, shippingSettings, deliveryProviders } = useStore();
+  const GOOGLE_MAPS_API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || '';
+  const whatsappRaw = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || siteSettings.supportPhone || '').replace(/\D/g, '');
+  const displayPhone = siteSettings.supportPhone || primaryStore.contactPhone;
+  const displayEmail = siteSettings.supportEmail || primaryStore.contactEmail;
+  const fullStoreAddress = [
+    primaryStore.address,
+    primaryStore.city,
+    primaryStore.state,
+    primaryStore.pincode,
+  ]
+    .filter(Boolean)
+    .join(', ');
+  const displayAddress = siteSettings.registeredAddress || fullStoreAddress;
 
   // Form states
   const [name, setName] = useState('');
@@ -39,26 +54,38 @@ export default function ContactPage() {
     showToast('Your message has been sent to our concierge team', 'success');
   };
 
+  const enabledCouriersText =
+    deliveryProviders
+      .filter((p) => p.isEnabled)
+      .map((p) => p.displayName)
+      .join(', ') || 'ST Courier, Professional Courier, and India Post';
+
   const faqs = [
     {
-      q: 'How long does domestic shipping take across India?',
-      a: 'Standard express delivery takes 3 to 5 business days via DTDC Air. We also provide Priority Next-Day dispatch for metro cities (Mumbai, Delhi NCR, Bengaluru, Hyderabad, Chennai, Kolkata).'
+      q: 'Which courier partners do you ship through?',
+      a: `We support ${enabledCouriersText}. Verified availability is checked per 6-digit Indian PIN code at checkout, and our team books shipments manually after order confirmation.`
+    },
+    {
+      q: 'How does free shipping and local store pickup work?',
+      a: `${
+        shippingSettings.freeShippingEnabled
+          ? formatThresholdRuleLabel(shippingSettings.freeShippingThreshold, shippingSettings.thresholdOperator) + '. '
+          : ''
+      }Customers within ${primaryStore.pickupRadiusKm || shippingSettings.pickupRadiusKm} KM using browser location access are also eligible for Free Local Store Pickup.`
     },
     {
       q: 'What is your return and exchange policy?',
-      a: 'We offer a 7-day hassle-free doorstep return and exchange policy on all unworn garments with original tags intact. We dispatch our courier partner to collect the parcel from your address.'
+      a: siteSettings.returnWindowDays != null
+        ? `Eligible unworn garments with original tags may be returned within ${siteSettings.returnWindowDays} days of delivery. See our Returns Policy page for complete rules.`
+        : 'Please review our Returns & Refunds Policy page or contact support for configurable return eligibility guidelines.'
     },
     {
-      q: 'How do I choose the correct size for blazers and shirts?',
-      a: 'Our garments follow contemporary European tailored fit standards. You can view our detailed Size Guide on any product page with chest and shoulder measurements in both inches and centimeters.'
+      q: 'How can I track my order after dispatch?',
+      a: 'Sign in and open My Orders in your Account portal. Once our team books your courier parcel manually, your tracking number and official TRACK PACKAGE option appear there.'
     },
     {
       q: 'Is Cash on Delivery (COD) supported?',
-      a: 'Yes, Cash on Delivery is available across 19,000+ Indian postal PIN codes without any extra surcharge.'
-    },
-    {
-      q: 'Do you offer custom bespoke tailoring for weddings or corporate events?',
-      a: 'Yes, our bespoke styling concierge can assist with tailored bandhgalas, tuxedos, and corporate bulk orders. Contact us directly via WhatsApp VIP Concierge.'
+      a: 'Cash on Delivery and Pay at Store Pickup options can be selected at checkout alongside configured online payment gateways.'
     }
   ];
 
@@ -85,40 +112,54 @@ export default function ContactPage() {
           <div className="p-6 bg-neutral-50 border border-neutral-200">
             <Phone className="w-6 h-6 text-brand-red mb-3" />
             <h4 className="text-xs font-bold uppercase tracking-wider text-brand-black mb-1">Direct Phone</h4>
-            <p className="text-xs text-neutral-600 mb-2">Mon - Sat: 10:00 AM - 8:00 PM</p>
-            <a href="tel:+919876543210" className="text-xs font-bold text-brand-black hover:text-brand-red transition-colors">
-              +91 98765 43210
-            </a>
+            <p className="text-xs text-neutral-600 mb-2">
+              {siteSettings.supportHours || primaryStore.openingHours || 'Store hours configurable in Admin'}
+            </p>
+            {displayPhone ? (
+              <a href={`tel:${displayPhone.replace(/\s+/g, '')}`} className="text-xs font-bold text-brand-black hover:text-brand-red transition-colors">
+                {displayPhone}
+              </a>
+            ) : (
+              <span className="text-xs text-neutral-500">Configurable in Admin &gt; Store Pickup &amp; Info</span>
+            )}
           </div>
 
           <div className="p-6 bg-neutral-50 border border-neutral-200">
             <Mail className="w-6 h-6 text-brand-red mb-3" />
-            <h4 className="text-xs font-bold uppercase tracking-wider text-brand-black mb-1">Email Concierge</h4>
-            <p className="text-xs text-neutral-600 mb-2">Typically replies in 2 hours</p>
-            <a href="mailto:concierge@b2bmenswear.com" className="text-xs font-bold text-brand-black hover:text-brand-red transition-colors">
-              concierge@b2bmenswear.com
-            </a>
+            <h4 className="text-xs font-bold uppercase tracking-wider text-brand-black mb-1">Support Email</h4>
+            <p className="text-xs text-neutral-600 mb-2">Order &amp; fulfillment inquiries</p>
+            {displayEmail ? (
+              <a href={`mailto:${displayEmail}`} className="text-xs font-bold text-brand-black hover:text-brand-red transition-colors">
+                {displayEmail}
+              </a>
+            ) : (
+              <span className="text-xs text-neutral-500">Configurable in Admin &gt; Store Pickup &amp; Info</span>
+            )}
           </div>
 
           <div className="p-6 bg-neutral-50 border border-neutral-200">
             <MessageSquare className="w-6 h-6 text-green-600 mb-3" />
-            <h4 className="text-xs font-bold uppercase tracking-wider text-brand-black mb-1">WhatsApp VIP Desk</h4>
-            <p className="text-xs text-neutral-600 mb-2">Instant styling advice & order status</p>
-            <a 
-              href="https://wa.me/919876543210?text=Hello%20B2B%20Mens%20Wear,%20I%20need%20assistance" 
-              target="_blank" 
-              rel="noopener noreferrer"
-              className="text-xs font-bold text-green-600 hover:underline"
-            >
-              Chat on WhatsApp &rarr;
-            </a>
+            <h4 className="text-xs font-bold uppercase tracking-wider text-brand-black mb-1">WhatsApp Support</h4>
+            <p className="text-xs text-neutral-600 mb-2">Direct sizing &amp; order assistance</p>
+            {whatsappRaw ? (
+              <a 
+                href={`https://wa.me/${whatsappRaw}?text=${encodeURIComponent('Hello B2B MENSWEAR, I need assistance.')}`} 
+                target="_blank" 
+                rel="noopener noreferrer"
+                className="text-xs font-bold text-green-600 hover:underline"
+              >
+                Chat on WhatsApp &rarr;
+              </a>
+            ) : (
+              <span className="text-xs text-neutral-500">Configure NEXT_PUBLIC_WHATSAPP_NUMBER or support phone</span>
+            )}
           </div>
 
           <div className="p-6 bg-neutral-50 border border-neutral-200">
             <MapPin className="w-6 h-6 text-brand-red mb-3" />
-            <h4 className="text-xs font-bold uppercase tracking-wider text-brand-black mb-1">Flagship Studio</h4>
+            <h4 className="text-xs font-bold uppercase tracking-wider text-brand-black mb-1">Store Location</h4>
             <p className="text-xs text-neutral-600 leading-relaxed">
-              42 Luxury Fashion Blvd, Bandra West, Mumbai 400050
+              {displayAddress || 'Configure physical store address in Admin > Store Pickup & Info'}
             </p>
           </div>
         </div>
@@ -227,28 +268,55 @@ export default function ContactPage() {
 
           {/* Right Map & Hours (5 cols) */}
           <div className="lg:col-span-5 space-y-6">
-            {/* Visual Store Map Preview */}
+            {/* Configurable Store Map & Location Card */}
             <div className="bg-neutral-100 border border-neutral-300 overflow-hidden">
-              <div className="relative aspect-video w-full bg-neutral-800">
-                <iframe
-                  title="B2B Mens Wear Flagship Store Location"
-                  src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3771.464738419615!2d72.8335028!3d19.0560868!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3be7c915f02f928f%3A0xe5c840c952136e95!2sBandra%20West%2C%20Mumbai%2C%20Maharashtra!5e0!3m2!1sen!2sin!4v1700000000000!5m2!1sen!2sin"
-                  width="100%"
-                  height="100%"
-                  style={{ border: 0 }}
-                  allowFullScreen={false}
-                  loading="lazy"
-                  className="grayscale contrast-125"
-                />
+              <div className="relative aspect-video w-full bg-neutral-900 flex flex-col items-center justify-center text-center p-6">
+                {GOOGLE_MAPS_API_KEY && primaryStore.latitude != null && primaryStore.longitude != null ? (
+                  <iframe
+                    title={`${primaryStore.storeName} Location`}
+                    src={`https://www.google.com/maps/embed/v1/place?key=${encodeURIComponent(GOOGLE_MAPS_API_KEY)}&q=${primaryStore.latitude},${primaryStore.longitude}`}
+                    width="100%"
+                    height="100%"
+                    style={{ border: 0 }}
+                    allowFullScreen={false}
+                    loading="lazy"
+                    className="absolute inset-0 w-full h-full"
+                  />
+                ) : primaryStore.latitude != null && primaryStore.longitude != null ? (
+                  <div className="space-y-3 text-white">
+                    <MapPin className="w-8 h-8 text-brand-red mx-auto" />
+                    <p className="text-xs text-neutral-300 font-mono">
+                      Coordinates: {primaryStore.latitude}, {primaryStore.longitude}
+                    </p>
+                    <a
+                      href={`https://www.google.com/maps/search/?api=1&query=${primaryStore.latitude},${primaryStore.longitude}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn-red py-2 px-4 text-xs font-bold uppercase inline-flex items-center gap-1.5"
+                    >
+                      Open in Google Maps <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
+                ) : (
+                  <div className="space-y-2 text-neutral-400">
+                    <MapPin className="w-8 h-8 text-brand-red mx-auto" />
+                    <p className="text-xs font-semibold text-white">Store Map Coordinates Pending</p>
+                    <p className="text-[11px] text-neutral-400">
+                      Set store latitude, longitude, and optional NEXT_PUBLIC_GOOGLE_MAPS_API_KEY in Admin &gt; Store Pickup &amp; Info.
+                    </p>
+                  </div>
+                )}
               </div>
 
               <div className="p-5 bg-white text-xs space-y-3">
                 <div className="flex items-start gap-2.5">
                   <MapPin className="w-4 h-4 text-brand-red shrink-0 mt-0.5" />
                   <div>
-                    <h5 className="font-bold uppercase text-brand-black">B2B Flagship Showroom & Atelier</h5>
+                    <h5 className="font-bold uppercase text-brand-black">
+                      {primaryStore.storeName || siteSettings.legalBusinessName}
+                    </h5>
                     <p className="text-neutral-600 mt-0.5">
-                      42 Luxury Fashion Boulevard, Linking Road, Bandra West, Mumbai, Maharashtra 400050
+                      {displayAddress || 'Physical store address configurable in Admin > Store Pickup & Info'}
                     </p>
                   </div>
                 </div>
@@ -256,34 +324,34 @@ export default function ContactPage() {
                 <div className="flex items-start gap-2.5 pt-2 border-t border-neutral-100">
                   <Clock className="w-4 h-4 text-brand-red shrink-0 mt-0.5" />
                   <div>
-                    <h5 className="font-bold uppercase text-brand-black">Showroom Visiting Hours</h5>
+                    <h5 className="font-bold uppercase text-brand-black">Store &amp; Pickup Hours</h5>
                     <p className="text-neutral-600 mt-0.5">
-                      Monday to Saturday: 10:00 AM – 8:00 PM<br />
-                      Sunday: 11:00 AM – 6:00 PM (By Private Appointment)
+                      {primaryStore.openingHours || siteSettings.supportHours || 'Opening hours configurable in Admin'}
                     </p>
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* Direct WhatsApp Callout Banner */}
-            <div className="p-6 bg-brand-black text-white border border-neutral-800 flex items-center justify-between">
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-widest text-green-500 block mb-1">
-                  IMMEDIATE RESPONSE
-                </span>
-                <h4 className="text-sm font-bold uppercase text-white">Need Quick Sizing Guidance?</h4>
-                <p className="text-xs text-neutral-400 mt-0.5">Connect directly with our master tailor on WhatsApp.</p>
+            {whatsappRaw && (
+              <div className="p-6 bg-brand-black text-white border border-neutral-800 flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-green-500 block mb-1">
+                    DIRECT ASSISTANCE
+                  </span>
+                  <h4 className="text-sm font-bold uppercase text-white">Need Quick Sizing Guidance?</h4>
+                  <p className="text-xs text-neutral-400 mt-0.5">Connect with our team on WhatsApp.</p>
+                </div>
+                <a
+                  href={`https://wa.me/${whatsappRaw}?text=${encodeURIComponent('Hello B2B MENSWEAR, I need help with my order.')}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-red py-2.5 px-4 text-xs uppercase font-bold shrink-0 ml-4"
+                >
+                  Chat &rarr;
+                </a>
               </div>
-              <a
-                href="https://wa.me/919876543210?text=Hello%20B2B%20Tailor,%20I%20need%20help%20choosing%20my%20size"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn-red py-2.5 px-4 text-xs uppercase font-bold shrink-0 ml-4"
-              >
-                Chat &rarr;
-              </a>
-            </div>
+            )}
           </div>
         </div>
 

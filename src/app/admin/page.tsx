@@ -5,6 +5,10 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useStore } from '@/context/StoreContext';
 import { BrandLogo } from '@/components/ui/BrandLogo';
+import { AdminShippingManager } from '@/components/admin/AdminShippingManager';
+import { AdminStorePickupManager } from '@/components/admin/AdminStorePickupManager';
+import { AdminShipmentModal } from '@/components/admin/AdminShipmentModal';
+import { apiRequest } from '@/lib/apiClient';
 import { Product, Category, Coupon, Banner, Order } from '@/types';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { uploadImageToStorage } from '@/lib/storage';
@@ -31,7 +35,12 @@ import {
   Eye,
   CheckCircle2,
   Lock,
-  LogOut
+  LogOut,
+  Star,
+  MessageSquare,
+  Truck,
+  MapPin,
+  CreditCard
 } from 'lucide-react';
 
 export default function AdminPage() {
@@ -44,7 +53,6 @@ export default function AdminPage() {
     addCategory, 
     updateCategory, 
     deleteCategory, 
-    orders, 
     updateOrderStatus, 
     coupons, 
     addCoupon, 
@@ -53,15 +61,28 @@ export default function AdminPage() {
     updateBanner,
     addBanner,
     deleteBanner, 
+    reviews,
+    deleteReview,
+    getProductRatingStats,
+    sendPasswordResetEmail,
     formatPrice,
     showToast 
   } = useStore();
 
-  const [activeTab, setActiveTab] = useState<'analytics' | 'products' | 'orders' | 'categories' | 'coupons' | 'banners'>('analytics');
+  const [activeTab, setActiveTab] = useState<
+    'analytics' | 'products' | 'orders' | 'shipping' | 'pickup' | 'categories' | 'coupons' | 'banners' | 'reviews'
+  >('analytics');
+  const [adminOrders, setAdminOrders] = useState<Order[]>([]);
+  const [selectedShipmentOrder, setSelectedShipmentOrder] = useState<Order | null>(null);
+  const [gatewayStatus, setGatewayStatus] = useState<{
+    razorpay: { active: boolean; message: string; missingKeys: string[] };
+    cashfree: { active: boolean; message: string; missingKeys: string[] };
+  } | null>(null);
   
   // Product Search & Filter
   const [productSearch, setProductSearch] = useState('');
   const [productCategoryFilter, setProductCategoryFilter] = useState('all');
+  const [reviewProductFilter, setReviewProductFilter] = useState('all');
 
   // Product Modal (Add / Edit)
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
@@ -281,8 +302,8 @@ export default function AdminPage() {
           { name: 'Crimson Red', hex: '#E50914' },
         ],
         stock: Number(prodStock),
-        rating: 5.0,
-        reviewCount: 1,
+        rating: 0,
+        reviewCount: 0,
         isNew: prodIsNew,
         isBestSeller: prodIsBestSeller,
         isFeatured: prodIsFeatured,
@@ -331,11 +352,11 @@ export default function AdminPage() {
     setCouponDesc('');
   };
 
-  // Analytics Metrics Calculation
-  const totalSalesRevenue = orders.reduce((acc, o) => acc + (o.paymentStatus === 'paid' ? o.total : 0), 184500);
-  const totalOrdersCount = orders.length + 42;
-  const avgOrderValue = totalOrdersCount > 0 ? Math.round(totalSalesRevenue / totalOrdersCount) : 0;
-  const totalCustomersCount = orders.length + 128;
+  // Analytics Metrics Calculation (real orders data only)
+  const totalSalesRevenue = adminOrders.reduce((acc, o) => acc + (o.paymentStatus === 'paid' ? o.total : 0), 0);
+  const totalOrdersCount = adminOrders.length;
+  const avgOrderValue = totalOrdersCount > 0 ? Math.round(adminOrders.reduce((acc, o) => acc + o.total, 0) / totalOrdersCount) : 0;
+  const totalCustomersCount = new Set(adminOrders.map((o) => (o.customer?.email || '').toLowerCase()).filter(Boolean)).size;
 
   // Filtered products list
   const filteredProductsList = products.filter((p) => {
@@ -354,7 +375,9 @@ export default function AdminPage() {
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
   const [authError, setAuthError] = useState('');
+  const [authInfo, setAuthInfo] = useState('');
   const [isAuthLoading, setIsAuthLoading] = useState(false);
+  const [isSendingAdminReset, setIsSendingAdminReset] = useState(false);
 
   useEffect(() => {
     if (!supabase) {
@@ -373,6 +396,27 @@ export default function AdminPage() {
     return () => sub.subscription.unsubscribe();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const loadAdminOrders = async () => {
+    const res = await apiRequest<{ orders: Order[] }>('/api/admin/orders');
+    if (res.ok && Array.isArray(res.data.orders)) {
+      setAdminOrders(res.data.orders);
+    }
+  };
+
+  useEffect(() => {
+    if (!adminUser) {
+      setAdminOrders([]);
+      return;
+    }
+    loadAdminOrders();
+    fetch('/api/payments/status', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.providers) setGatewayStatus(d.providers);
+      })
+      .catch(() => {});
+  }, [adminUser]);
 
   const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -402,6 +446,24 @@ export default function AdminPage() {
   const handleAdminLogout = async () => {
     if (supabase) await supabase.auth.signOut();
     setAdminUser(null);
+  };
+
+  const handleAdminResetPassword = async () => {
+    const targetEmail = (authEmail || ADMIN_EMAIL).trim();
+    if (!targetEmail || isSendingAdminReset) return;
+    setIsSendingAdminReset(true);
+    setAuthError('');
+    setAuthInfo('');
+    try {
+      const res = await sendPasswordResetEmail(targetEmail);
+      if (res.success) {
+        setAuthInfo(`Password reset link sent to ${targetEmail}.`);
+      } else {
+        setAuthError(res.message);
+      }
+    } finally {
+      setIsSendingAdminReset(false);
+    }
   };
 
   // ---------- Auth gate ----------
@@ -445,7 +507,17 @@ export default function AdminPage() {
               />
             </div>
             <div>
-              <label className="font-bold uppercase text-brand-black block mb-1">Password</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="font-bold uppercase text-brand-black">Password</label>
+                <button
+                  type="button"
+                  onClick={handleAdminResetPassword}
+                  disabled={isSendingAdminReset}
+                  className="text-[11px] font-bold text-brand-red hover:underline disabled:opacity-50"
+                >
+                  {isSendingAdminReset ? 'Sending...' : 'Reset via Email'}
+                </button>
+              </div>
               <input
                 type="password"
                 required
@@ -455,6 +527,12 @@ export default function AdminPage() {
                 className="w-full border p-2.5 bg-neutral-50 focus:border-brand-black"
               />
             </div>
+
+            {authInfo && (
+              <p className="text-green-700 font-semibold text-[11px] bg-green-50 border border-green-200 px-3 py-2">
+                {authInfo}
+              </p>
+            )}
 
             {authError && (
               <p className="text-brand-red font-semibold text-[11px] bg-red-50 border border-red-200 px-3 py-2">
@@ -540,7 +618,27 @@ export default function AdminPage() {
             }`}
           >
             <ShoppingBag className="w-4 h-4 text-brand-red" />
-            <span>Orders ({orders.length})</span>
+            <span>Orders ({adminOrders.length})</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('shipping')}
+            className={`px-4 py-2.5 flex items-center gap-2 transition-colors ${
+              activeTab === 'shipping' ? 'bg-brand-black text-white' : 'text-neutral-600 hover:bg-neutral-100'
+            }`}
+          >
+            <Truck className="w-4 h-4 text-brand-red" />
+            <span>Shipping & PIN Codes</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('pickup')}
+            className={`px-4 py-2.5 flex items-center gap-2 transition-colors ${
+              activeTab === 'pickup' ? 'bg-brand-black text-white' : 'text-neutral-600 hover:bg-neutral-100'
+            }`}
+          >
+            <MapPin className="w-4 h-4 text-brand-red" />
+            <span>Store Pickup & Info</span>
           </button>
 
           <button
@@ -572,6 +670,16 @@ export default function AdminPage() {
             <ImageIcon className="w-4 h-4 text-brand-red" />
             <span>Hero Banners</span>
           </button>
+
+          <button
+            onClick={() => setActiveTab('reviews')}
+            className={`px-4 py-2.5 flex items-center gap-2 transition-colors ${
+              activeTab === 'reviews' ? 'bg-brand-black text-white' : 'text-neutral-600 hover:bg-neutral-100'
+            }`}
+          >
+            <MessageSquare className="w-4 h-4 text-brand-red" />
+            <span>Reviews ({reviews.length})</span>
+          </button>
         </div>
 
         {/* TAB 1: ANALYTICS OVERVIEW */}
@@ -581,10 +689,10 @@ export default function AdminPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
               <div className="bg-white p-6 border border-neutral-200 shadow-sm flex items-center justify-between">
                 <div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 block">Total Sales Revenue</span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 block">Paid Revenue</span>
                   <span className="text-2xl font-black text-brand-black mt-1 block">{formatPrice(totalSalesRevenue)}</span>
-                  <span className="text-[11px] text-green-700 font-bold mt-1 flex items-center gap-1">
-                    <TrendingUp className="w-3.5 h-3.5" /> +24.8% this month
+                  <span className="text-[11px] text-neutral-500 font-medium mt-1">
+                    Verified paid orders only
                   </span>
                 </div>
                 <div className="w-12 h-12 bg-neutral-100 text-brand-red flex items-center justify-center">
@@ -596,8 +704,8 @@ export default function AdminPage() {
                 <div>
                   <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 block">Total Orders</span>
                   <span className="text-2xl font-black text-brand-black mt-1 block">{totalOrdersCount}</span>
-                  <span className="text-[11px] text-green-700 font-bold mt-1 flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> 98.4% fulfillment rate
+                  <span className="text-[11px] text-neutral-500 font-medium mt-1">
+                    {adminOrders.filter((o) => o.orderStatus === 'Delivered').length} delivered
                   </span>
                 </div>
                 <div className="w-12 h-12 bg-neutral-100 text-brand-black flex items-center justify-center">
@@ -609,7 +717,7 @@ export default function AdminPage() {
                 <div>
                   <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 block">Average Order Value</span>
                   <span className="text-2xl font-black text-brand-red mt-1 block">{formatPrice(avgOrderValue)}</span>
-                  <span className="text-[11px] text-neutral-500 font-medium mt-1">High-ticket menswear</span>
+                  <span className="text-[11px] text-neutral-500 font-medium mt-1">Across placed orders</span>
                 </div>
                 <div className="w-12 h-12 bg-neutral-100 text-brand-red flex items-center justify-center">
                   <TrendingUp className="w-6 h-6" />
@@ -618,9 +726,9 @@ export default function AdminPage() {
 
               <div className="bg-white p-6 border border-neutral-200 shadow-sm flex items-center justify-between">
                 <div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 block">Registered Clientele</span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 block">Ordering Customers</span>
                   <span className="text-2xl font-black text-brand-black mt-1 block">{totalCustomersCount}</span>
-                  <span className="text-[11px] text-green-700 font-bold mt-1">Active VIP accounts</span>
+                  <span className="text-[11px] text-neutral-500 font-medium mt-1">Unique customer emails</span>
                 </div>
                 <div className="w-12 h-12 bg-neutral-100 text-brand-black flex items-center justify-center">
                   <Users className="w-6 h-6" />
@@ -628,86 +736,52 @@ export default function AdminPage() {
               </div>
             </div>
 
-            {/* Revenue Trend Simulation & Category Performance */}
+            {/* Live Catalog & Fulfillment Breakdown */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-              <div className="lg:col-span-8 bg-white p-6 border border-neutral-200 shadow-sm">
-                <div className="flex justify-between items-center mb-6 pb-2 border-b border-neutral-100">
+              <div className="lg:col-span-7 bg-white p-6 border border-neutral-200 shadow-sm">
+                <div className="flex justify-between items-center mb-4 pb-2 border-b border-neutral-100">
                   <h3 className="text-sm font-bold uppercase tracking-wider text-brand-black">
-                    Weekly Revenue Trajectory
+                    Live Order Fulfillment Breakdown
                   </h3>
-                  <span className="text-xs text-neutral-400 font-medium">All channels (Razorpay + COD)</span>
+                  <span className="text-xs text-neutral-400 font-medium">Real Supabase orders</span>
                 </div>
-
-                {/* Simulated Revenue Bars */}
-                <div className="h-64 flex items-end justify-between gap-3 pt-8 pb-4">
-                  {[
-                    { day: 'Mon', height: '65%', amount: '₹24,500' },
-                    { day: 'Tue', height: '48%', amount: '₹18,200' },
-                    { day: 'Wed', height: '82%', amount: '₹31,400' },
-                    { day: 'Thu', height: '70%', amount: '₹27,800' },
-                    { day: 'Fri', height: '95%', amount: '₹38,900' },
-                    { day: 'Sat', height: '100%', amount: '₹44,200' },
-                    { day: 'Sun', height: '88%', amount: '₹36,500' },
-                  ].map((bar, idx) => (
-                    <div key={idx} className="min-w-0 flex-1 flex flex-col items-center gap-2 h-full justify-end group">
-                      <span className="max-w-full truncate text-[10px] text-neutral-500 font-mono opacity-0 group-hover:opacity-100 transition-opacity">
-                        {bar.amount}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                  {(['Pending Payment', 'Processing', 'Confirmed', 'Ready for Pickup', 'Shipped', 'Delivered', 'Cancelled', 'Returned'] as const).map((status) => (
+                    <div key={status} className="p-3 border border-neutral-200 bg-neutral-50">
+                      <span className="text-[10px] font-bold uppercase text-neutral-500 block">{status}</span>
+                      <span className="text-xl font-black text-brand-black mt-1 block">
+                        {adminOrders.filter((o) => o.orderStatus === status).length}
                       </span>
-                      <div
-                        style={{ height: bar.height }}
-                        className="w-full bg-brand-black group-hover:bg-brand-red transition-all duration-300 relative"
-                      />
-                      <span className="text-xs font-bold uppercase text-neutral-600">{bar.day}</span>
                     </div>
                   ))}
                 </div>
               </div>
 
-              <div className="lg:col-span-4 bg-white p-6 border border-neutral-200 shadow-sm">
+              <div className="lg:col-span-5 bg-white p-6 border border-neutral-200 shadow-sm">
                 <h3 className="text-sm font-bold uppercase tracking-wider text-brand-black mb-4 pb-2 border-b border-neutral-100">
-                  Top Product Categories
+                  Live Catalog Categories ({categories.length})
                 </h3>
-                <div className="space-y-4 text-xs">
-                  <div>
-                    <div className="flex justify-between font-bold mb-1">
-                      <span>Formal Wear & Blazers</span>
-                      <span className="text-brand-red">42%</span>
-                    </div>
-                    <div className="w-full bg-neutral-100 h-2">
-                      <div className="bg-brand-red h-full w-[42%]" />
-                    </div>
+                {categories.length === 0 ? (
+                  <p className="text-xs text-neutral-400 py-8 text-center">No categories added yet.</p>
+                ) : (
+                  <div className="space-y-3 text-xs">
+                    {categories.slice(0, 5).map((cat) => {
+                      const count = products.filter((p) => p.category === cat.slug).length;
+                      const pct = products.length > 0 ? Math.round((count / products.length) * 100) : 0;
+                      return (
+                        <div key={cat.id}>
+                          <div className="flex justify-between font-bold mb-1">
+                            <span>{cat.name}</span>
+                            <span className="text-brand-red">{count} items ({pct}%)</span>
+                          </div>
+                          <div className="w-full bg-neutral-100 h-2">
+                            <div className="bg-brand-red h-full" style={{ width: `${pct}%` }} />
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-
-                  <div>
-                    <div className="flex justify-between font-bold mb-1">
-                      <span>Leather & Jackets</span>
-                      <span className="text-brand-red">28%</span>
-                    </div>
-                    <div className="w-full bg-neutral-100 h-2">
-                      <div className="bg-brand-black h-full w-[28%]" />
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="flex justify-between font-bold mb-1">
-                      <span>Supima T-Shirts</span>
-                      <span className="text-brand-red">18%</span>
-                    </div>
-                    <div className="w-full bg-neutral-100 h-2">
-                      <div className="bg-neutral-800 h-full w-[18%]" />
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="flex justify-between font-bold mb-1">
-                      <span>Raw Selvedge Denim</span>
-                      <span className="text-brand-red">12%</span>
-                    </div>
-                    <div className="w-full bg-neutral-100 h-2">
-                      <div className="bg-neutral-600 h-full w-[12%]" />
-                    </div>
-                  </div>
-                </div>
+                )}
               </div>
             </div>
 
@@ -737,26 +811,71 @@ export default function AdminPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-neutral-200">
-                    {orders.slice(0, 5).map((o) => (
-                      <tr key={o.id} className="hover:bg-neutral-50 font-medium">
-                        <td className="p-3 font-mono font-bold text-brand-black">{o.orderNumber}</td>
-                        <td className="p-3">
-                          <span className="font-bold text-brand-black block">{o.customer.name}</span>
-                          <span className="text-neutral-400 text-[10px]">{o.customer.email}</span>
-                        </td>
-                        <td className="p-3 font-bold text-brand-red">{formatPrice(o.total)}</td>
-                        <td className="p-3 uppercase text-[10px]">{o.paymentMethod} ({o.paymentStatus})</td>
-                        <td className="p-3">
-                          <span className="px-2 py-0.5 bg-neutral-100 text-brand-black font-bold uppercase text-[10px]">
-                            {o.orderStatus}
-                          </span>
+                    {adminOrders.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="p-6 text-center text-neutral-400">
+                          No orders placed yet.
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      adminOrders.slice(0, 5).map((o) => (
+                        <tr key={o.id} className="hover:bg-neutral-50 font-medium">
+                          <td className="p-3 font-mono font-bold text-brand-black">{o.orderNumber}</td>
+                          <td className="p-3">
+                            <span className="font-bold text-brand-black block">{o.customer.name}</span>
+                            <span className="text-neutral-400 text-[10px]">{o.customer.email}</span>
+                          </td>
+                          <td className="p-3 font-bold text-brand-red">{formatPrice(o.total)}</td>
+                          <td className="p-3 uppercase text-[10px]">{o.paymentMethod} ({o.paymentStatus})</td>
+                          <td className="p-3">
+                            <span className="px-2 py-0.5 bg-neutral-100 text-brand-black font-bold uppercase text-[10px]">
+                              {o.orderStatus}
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
             </div>
+
+            {/* Payment Gateway Readiness Status Card */}
+            {gatewayStatus && (
+              <div className="bg-white p-6 border border-neutral-200 shadow-sm space-y-4">
+                <div className="flex items-center gap-2 border-b border-neutral-100 pb-3">
+                  <CreditCard className="w-5 h-5 text-brand-red" />
+                  <h3 className="text-sm font-bold uppercase tracking-wider text-brand-black">
+                    Payment Gateway Readiness (Razorpay & Cashfree)
+                  </h3>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                  {(['razorpay', 'cashfree'] as const).map((gw) => {
+                    const info = gatewayStatus[gw];
+                    return (
+                      <div key={gw} className="p-4 border border-neutral-200 bg-neutral-50 space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="font-black uppercase text-brand-black">{gw}</span>
+                          <span
+                            className={`px-2 py-0.5 text-[10px] font-bold uppercase ${
+                              info.active ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {info.active ? 'Active' : 'Inactive (Keys Pending)'}
+                          </span>
+                        </div>
+                        <p className="text-neutral-600">{info.message}</p>
+                        {info.missingKeys.length > 0 && (
+                          <p className="text-[11px] font-mono text-neutral-500">
+                            Missing env: {info.missingKeys.join(', ')}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -811,13 +930,16 @@ export default function AdminPage() {
                     <th className="p-3">Category</th>
                     <th className="p-3">Price / Discount</th>
                     <th className="p-3">Stock Left</th>
+                    <th className="p-3">Reviews</th>
                     <th className="p-3">Sizes</th>
                     <th className="p-3">Flags</th>
                     <th className="p-3 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-200">
-                  {filteredProductsList.map((p) => (
+                  {filteredProductsList.map((p) => {
+                    const stats = getProductRatingStats(p.id);
+                    return (
                     <tr key={p.id} className="hover:bg-neutral-50 font-medium">
                       <td className="p-3 flex items-center gap-3">
                         <div className="relative w-12 h-16 bg-neutral-100 shrink-0 border border-neutral-200">
@@ -841,6 +963,26 @@ export default function AdminPage() {
                         <span className={`font-bold ${p.stock <= 15 ? 'text-brand-red' : 'text-green-700'}`}>
                           {p.stock} units
                         </span>
+                      </td>
+                      <td className="p-3">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReviewProductFilter(p.id);
+                            setActiveTab('reviews');
+                          }}
+                          className="text-left hover:underline"
+                          title="View reviews for this garment"
+                        >
+                          {stats.reviewCount > 0 ? (
+                            <span className="inline-flex items-center gap-1 font-bold text-brand-black">
+                              <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
+                              {stats.rating.toFixed(1)} ({stats.reviewCount})
+                            </span>
+                          ) : (
+                            <span className="text-[10px] text-neutral-400">No reviews (0)</span>
+                          )}
+                        </button>
                       </td>
                       <td className="p-3 text-[10px] text-neutral-600">
                         {p.sizes.join(', ')}
@@ -874,86 +1016,201 @@ export default function AdminPage() {
                         </div>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           </div>
         )}
 
-        {/* TAB 3: ORDERS MANAGEMENT */}
+        {/* TAB 3: ORDERS & MANUAL COURIER BOOKING MANAGEMENT */}
         {activeTab === 'orders' && (
           <div className="bg-white border border-neutral-200 overflow-x-auto shadow-sm animate-fade-in">
-            <div className="p-4 border-b border-neutral-200 flex justify-between items-center">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-brand-black">
-                Customer Orders ({orders.length})
-              </h3>
+            <div className="p-4 border-b border-neutral-200 flex flex-wrap justify-between items-center gap-2">
+              <div>
+                <h3 className="text-sm font-bold uppercase tracking-wider text-brand-black">
+                  Customer Orders & Manual Shipments ({adminOrders.length})
+                </h3>
+                <p className="text-[11px] text-neutral-500 mt-0.5">
+                  Payment status is isolated from fulfillment status. Book courier parcels manually, then update consignment tracking via Manage Shipment.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={loadAdminOrders}
+                className="btn-outline px-3 py-1.5 text-[11px] font-bold uppercase"
+              >
+                Refresh Orders
+              </button>
             </div>
 
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="bg-neutral-900 text-white uppercase text-[10px] tracking-wider">
-                  <th className="p-3">Order Number</th>
-                  <th className="p-3">Date</th>
-                  <th className="p-3">Customer Details</th>
-                  <th className="p-3">Items Purchased</th>
-                  <th className="p-3">Total (Taxes Incl.)</th>
-                  <th className="p-3">Payment</th>
-                  <th className="p-3">Status Management</th>
+                  <th className="p-3">Order & Date</th>
+                  <th className="p-3">Customer & Delivery Address</th>
+                  <th className="p-3">Items & Quantities</th>
+                  <th className="p-3">Courier & Shipping</th>
+                  <th className="p-3">Payment Status</th>
+                  <th className="p-3">Order Status</th>
+                  <th className="p-3">Shipment / Tracking</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-200">
-                {orders.map((o) => (
-                  <tr key={o.id} className="hover:bg-neutral-50 font-medium">
-                    <td className="p-3">
-                      <span className="font-mono font-bold text-brand-black block">{o.orderNumber}</span>
-                      <span className="text-[10px] text-neutral-400 font-mono">{o.trackingNumber}</span>
-                    </td>
-                    <td className="p-3 text-neutral-500">
-                      {new Date(o.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                    </td>
-                    <td className="p-3">
-                      <span className="font-bold text-brand-black block">{o.customer.name}</span>
-                      <span className="text-[10px] text-neutral-500">{o.customer.phone}</span>
-                      <span className="text-[10px] text-neutral-400 block">{o.shippingAddress.city}, {o.shippingAddress.state}</span>
-                    </td>
-                    <td className="p-3">
-                      <span className="font-bold text-neutral-800">{o.items.length} items</span>
-                      <p className="text-[10px] text-neutral-400 line-clamp-1">{o.items.map((i) => i.name).join(', ')}</p>
-                    </td>
-                    <td className="p-3 font-bold text-brand-red">
-                      {formatPrice(o.total)}
-                    </td>
-                    <td className="p-3 uppercase text-[10px]">
-                      <span className="font-bold text-brand-black">{o.paymentMethod}</span>
-                      <span className="text-neutral-400 block">({o.paymentStatus})</span>
-                    </td>
-                    <td className="p-3">
-                      <select
-                        value={o.orderStatus}
-                        onChange={(e) => updateOrderStatus(o.id, e.target.value as any)}
-                        className={`text-xs font-bold uppercase p-1.5 border ${
-                          o.orderStatus === 'Delivered'
-                            ? 'border-green-600 text-green-700 bg-green-50'
-                            : o.orderStatus === 'Shipped'
-                            ? 'border-blue-600 text-blue-700 bg-blue-50'
-                            : 'border-neutral-400 text-brand-black bg-white'
-                        }`}
-                      >
-                        <option value="Processing">Processing</option>
-                        <option value="Confirmed">Confirmed</option>
-                        <option value="Shipped">Shipped</option>
-                        <option value="Out for Delivery">Out for Delivery</option>
-                        <option value="Delivered">Delivered</option>
-                        <option value="Cancelled">Cancelled</option>
-                      </select>
+                {adminOrders.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="p-10 text-center text-neutral-400">
+                      No orders found yet.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  adminOrders.map((o) => {
+                    const shipStatus = o.shipment?.shipmentStatus || 'Not Booked';
+                    return (
+                      <tr key={o.id} className="hover:bg-neutral-50 font-medium align-top">
+                        <td className="p-3">
+                          <span className="font-mono font-bold text-brand-black block">{o.orderNumber}</span>
+                          <span className="text-[10px] text-neutral-500 block mt-0.5">
+                            {new Date(o.createdAt).toLocaleDateString('en-IN', {
+                              day: '2-digit',
+                              month: 'short',
+                              year: 'numeric',
+                            })}
+                          </span>
+                        </td>
+                        <td className="p-3 max-w-[220px]">
+                          <span className="font-bold text-brand-black block">{o.customer.name}</span>
+                          <span className="text-[10px] text-neutral-500 block">{o.customer.email}</span>
+                          <span className="text-[10px] text-neutral-600 block">{o.customer.phone}</span>
+                          <span className="text-[10px] text-neutral-500 block mt-1">
+                            {o.shippingAddress.street}, {o.shippingAddress.city}, {o.shippingAddress.state} —{' '}
+                            <strong className="font-mono text-brand-black">
+                              {o.shippingPincode || o.shippingAddress.pincode || '—'}
+                            </strong>
+                          </span>
+                        </td>
+                        <td className="p-3 max-w-[220px]">
+                          <div className="space-y-1">
+                            {o.items.map((item, i) => (
+                              <div key={i} className="text-[11px] text-neutral-800">
+                                <span className="font-bold">{item.quantity}x</span> {item.name}{' '}
+                                <span className="text-neutral-400">({item.size})</span>
+                              </div>
+                            ))}
+                          </div>
+                          <div className="text-xs font-black text-brand-red mt-1.5">
+                            Total: {formatPrice(o.total)}
+                          </div>
+                        </td>
+                        <td className="p-3">
+                          <span className="font-bold text-brand-black block">
+                            {o.deliveryMethodName || o.deliveryMethodCode || 'Standard'}
+                          </span>
+                          <span className="text-[11px] text-neutral-600 block">
+                            Charged: {o.shippingFee === 0 ? 'FREE' : formatPrice(o.shippingFee)}
+                          </span>
+                          {o.deliverySnapshot?.courierCostBorneByStore && (
+                            <span className="text-[10px] text-amber-700 font-semibold block">
+                              Store pays courier fee (₹{o.deliverySnapshot.baseCharge})
+                            </span>
+                          )}
+                          {o.pickupDistanceKm != null && (
+                            <span className="text-[10px] text-green-700 block">
+                              Distance: {o.pickupDistanceKm} KM
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-3 uppercase text-[10px]">
+                          <span className="font-bold text-brand-black block">{o.paymentMethod}</span>
+                          <span
+                            className={`inline-block mt-1 px-2 py-0.5 font-bold ${
+                              o.paymentStatus === 'paid'
+                                ? 'bg-green-100 text-green-800'
+                                : o.paymentStatus === 'failed'
+                                ? 'bg-red-100 text-red-700'
+                                : o.paymentStatus === 'refunded'
+                                ? 'bg-purple-100 text-purple-800'
+                                : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {o.paymentStatus}
+                          </span>
+                        </td>
+                        <td className="p-3">
+                          <select
+                            value={o.orderStatus}
+                            onChange={async (e) => {
+                              const next = e.target.value as Order['orderStatus'];
+                              const ok = await updateOrderStatus(o.id, next);
+                              if (ok) {
+                                setAdminOrders((prev) =>
+                                  prev.map((row) => (row.id === o.id ? { ...row, orderStatus: next } : row))
+                                );
+                              }
+                            }}
+                            className={`text-[11px] font-bold uppercase p-1.5 border ${
+                              o.orderStatus === 'Delivered'
+                                ? 'border-green-600 text-green-700 bg-green-50'
+                                : o.orderStatus === 'Shipped' || o.orderStatus === 'Out for Delivery'
+                                ? 'border-blue-600 text-blue-700 bg-blue-50'
+                                : o.orderStatus === 'Cancelled' || o.orderStatus === 'Returned'
+                                ? 'border-red-500 text-red-700 bg-red-50'
+                                : 'border-neutral-400 text-brand-black bg-white'
+                            }`}
+                          >
+                            <option value="Pending Payment">Pending Payment</option>
+                            <option value="Confirmed">Confirmed</option>
+                            <option value="Processing">Processing</option>
+                            <option value="Ready for Pickup">Ready for Pickup</option>
+                            <option value="Shipped">Shipped</option>
+                            <option value="Out for Delivery">Out for Delivery</option>
+                            <option value="Delivered">Delivered</option>
+                            <option value="Cancelled">Cancelled</option>
+                            <option value="Returned">Returned</option>
+                          </select>
+                        </td>
+                        <td className="p-3 space-y-1.5">
+                          <span
+                            className={`inline-block px-2 py-0.5 text-[10px] font-bold uppercase ${
+                              shipStatus === 'Delivered'
+                                ? 'bg-green-100 text-green-800'
+                                : shipStatus === 'Shipped' || shipStatus === 'In Transit' || shipStatus === 'Out for Delivery'
+                                ? 'bg-blue-100 text-blue-800'
+                                : shipStatus === 'Booked'
+                                ? 'bg-indigo-100 text-indigo-800'
+                                : 'bg-neutral-100 text-neutral-700'
+                            }`}
+                          >
+                            {shipStatus}
+                          </span>
+                          {(o.shipment?.trackingNumber || o.trackingNumber) && (
+                            <span className="font-mono text-[10px] text-neutral-700 block">
+                              AWB: {o.shipment?.trackingNumber || o.trackingNumber}
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setSelectedShipmentOrder(o)}
+                            className="btn-black px-2.5 py-1.5 text-[10px] font-bold uppercase block w-full text-center"
+                          >
+                            {shipStatus === 'Not Booked' ? 'Book / Mark Shipped' : 'Update Shipment'}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
         )}
+
+        {/* TAB: SHIPPING, COURIERS & PIN CODES */}
+        {activeTab === 'shipping' && <AdminShippingManager />}
+
+        {/* TAB: STORE PICKUP & BUSINESS DETAILS */}
+        {activeTab === 'pickup' && <AdminStorePickupManager />}
 
         {/* TAB 4: CATEGORIES MANAGEMENT */}
         {activeTab === 'categories' && (
@@ -1127,6 +1384,112 @@ export default function AdminPage() {
             )}
           </div>
         )}
+
+        {/* TAB 7: PER-PRODUCT REVIEWS MODERATION */}
+        {activeTab === 'reviews' && (() => {
+          const filteredReviews =
+            reviewProductFilter === 'all'
+              ? reviews
+              : reviews.filter((r) => r.productId === reviewProductFilter);
+
+          return (
+            <div className="space-y-6 animate-fade-in">
+              <div className="bg-white p-4 border border-neutral-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                <div>
+                  <h2 className="text-sm font-black uppercase tracking-tight text-brand-black">
+                    Customer Reviews ({filteredReviews.length})
+                  </h2>
+                  <p className="text-[11px] text-neutral-500 mt-0.5">
+                    Ratings and review counts under every product stay synced automatically with these reviews.
+                  </p>
+                </div>
+
+                <select
+                  value={reviewProductFilter}
+                  onChange={(e) => setReviewProductFilter(e.target.value)}
+                  className="border border-neutral-300 px-3 py-2 text-xs font-bold bg-neutral-50 max-w-xs w-full sm:w-auto"
+                >
+                  <option value="all">All Products ({reviews.length})</option>
+                  {products.map((p) => {
+                    const stats = getProductRatingStats(p.id);
+                    return (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({stats.reviewCount})
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+
+              {filteredReviews.length === 0 ? (
+                <div className="bg-white border border-neutral-200 p-12 text-center text-xs text-neutral-500">
+                  No reviews found for this selection yet.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {filteredReviews.map((rev) => {
+                    const prod = products.find((p) => p.id === rev.productId);
+                    return (
+                      <div key={rev.id} className="bg-white border border-neutral-200 p-4 sm:p-5 flex flex-col sm:flex-row justify-between gap-4 shadow-sm">
+                        <div className="space-y-1.5 min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex text-amber-500">
+                              {[...Array(5)].map((_, i) => (
+                                <Star
+                                  key={i}
+                                  className={`w-3.5 h-3.5 ${i < rev.rating ? 'fill-amber-500' : 'text-neutral-300'}`}
+                                />
+                              ))}
+                            </div>
+                            <span className="text-xs font-bold text-brand-black">{rev.title}</span>
+                            {rev.verifiedPurchase && (
+                              <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-green-100 text-green-800">
+                                Verified Buyer
+                              </span>
+                            )}
+                          </div>
+
+                          <p className="text-xs text-neutral-600 leading-relaxed">{rev.comment}</p>
+
+                          <div className="text-[11px] text-neutral-500 flex flex-wrap items-center gap-2 pt-1">
+                            <span className="font-semibold text-neutral-800">{rev.userName}</span>
+                            <span>•</span>
+                            <span>{rev.createdAt}</span>
+                            {prod && (
+                              <>
+                                <span>•</span>
+                                <Link
+                                  href={`/shop/${prod.slug}#reviews`}
+                                  className="text-brand-red font-semibold hover:underline"
+                                >
+                                  {prod.name}
+                                </Link>
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="shrink-0 flex sm:flex-col items-end justify-between">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (confirm('Delete this customer review?')) {
+                                deleteReview(rev.id);
+                              }
+                            }}
+                            className="text-xs font-bold uppercase text-neutral-400 hover:text-brand-red flex items-center gap-1"
+                          >
+                            <Trash2 className="w-4 h-4" /> Delete
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </div>
 
       {/* BANNER ADD MODAL */}
@@ -1610,6 +1973,17 @@ export default function AdminPage() {
             </form>
           </div>
         </div>
+      )}
+
+      {/* MANUAL COURIER BOOKING / SHIPMENT MODAL */}
+      {selectedShipmentOrder && (
+        <AdminShipmentModal
+          order={selectedShipmentOrder}
+          onClose={() => setSelectedShipmentOrder(null)}
+          onOrderUpdated={(updated) => {
+            setAdminOrders((prev) => prev.map((row) => (row.id === updated.id ? updated : row)));
+          }}
+        />
       )}
     </div>
   );

@@ -3,6 +3,8 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { BrandLogo } from '@/components/ui/BrandLogo';
+import { useStore } from '@/context/StoreContext';
+import { formatThresholdRuleLabel } from '@/lib/geo';
 import { 
   Mail, 
   Phone, 
@@ -17,6 +19,7 @@ import {
 } from 'lucide-react';
 
 export const Footer = () => {
+  const { shippingSettings, siteSettings, primaryStore } = useStore();
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [subscribed, setSubscribed] = useState(false);
 
@@ -26,6 +29,15 @@ export const Footer = () => {
     setSubscribed(true);
     setNewsletterEmail('');
   };
+
+  const whatsappRaw = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || siteSettings.supportPhone || '').replace(/\D/g, '');
+  const displayPhone = siteSettings.supportPhone || primaryStore.contactPhone;
+  const displayEmail = siteSettings.supportEmail || primaryStore.contactEmail;
+  const displayAddress =
+    siteSettings.registeredAddress ||
+    [primaryStore.storeName, primaryStore.address, primaryStore.city, primaryStore.state, primaryStore.pincode]
+      .filter(Boolean)
+      .join(', ');
 
   return (
     <footer className="bg-[#0A0A0A] text-white pt-16 pb-10 border-t border-neutral-800">
@@ -37,8 +49,13 @@ export const Footer = () => {
               <Truck className="w-6 h-6" />
             </div>
             <div>
-              <h4 className="text-sm font-bold uppercase tracking-wider text-white">Free Express Shipping</h4>
-              <p className="text-xs text-neutral-400 mt-1">Complimentary delivery across India on orders over ₹1,999.</p>
+              <h4 className="text-sm font-bold uppercase tracking-wider text-white">Flexible Indian Delivery</h4>
+              <p className="text-xs text-neutral-400 mt-1">
+                {shippingSettings.freeShippingEnabled
+                  ? formatThresholdRuleLabel(shippingSettings.freeShippingThreshold, shippingSettings.thresholdOperator)
+                  : 'ST Courier, Professional Courier & India Post.'}{' '}
+                Free local pickup within {shippingSettings.pickupRadiusKm} KM.
+              </p>
             </div>
           </div>
 
@@ -47,8 +64,8 @@ export const Footer = () => {
               <ShieldCheck className="w-6 h-6" />
             </div>
             <div>
-              <h4 className="text-sm font-bold uppercase tracking-wider text-white">100% Genuine Fabrics</h4>
-              <p className="text-xs text-neutral-400 mt-1">Ethically sourced Supima cotton, Japanese denim & pure Italian wool.</p>
+              <h4 className="text-sm font-bold uppercase tracking-wider text-white">Verified Checkout</h4>
+              <p className="text-xs text-neutral-400 mt-1">Server-validated stock, PIN-code checks & manual dispatch tracking.</p>
             </div>
           </div>
 
@@ -57,8 +74,12 @@ export const Footer = () => {
               <RotateCcw className="w-6 h-6" />
             </div>
             <div>
-              <h4 className="text-sm font-bold uppercase tracking-wider text-white">7-Day Hassle-Free Returns</h4>
-              <p className="text-xs text-neutral-400 mt-1">Doorstep return pickup & instant refunds or exchanges.</p>
+              <h4 className="text-sm font-bold uppercase tracking-wider text-white">Clear Return Policy</h4>
+              <p className="text-xs text-neutral-400 mt-1">
+                {siteSettings.returnWindowDays != null
+                  ? `${siteSettings.returnWindowDays}-day return eligibility with transparent inspection.`
+                  : 'Transparent return & cancellation rules in our store policy pages.'}
+              </p>
             </div>
           </div>
 
@@ -67,8 +88,8 @@ export const Footer = () => {
               <CreditCard className="w-6 h-6" />
             </div>
             <div>
-              <h4 className="text-sm font-bold uppercase tracking-wider text-white">Secure Encrypted Payments</h4>
-              <p className="text-xs text-neutral-400 mt-1">Protected via Razorpay 256-bit SSL, UPI, Cards & COD.</p>
+              <h4 className="text-sm font-bold uppercase tracking-wider text-white">Secure Order Processing</h4>
+              <p className="text-xs text-neutral-400 mt-1">Gateway-ready architecture (Razorpay / Cashfree) & Cash on Delivery.</p>
             </div>
           </div>
         </div>
@@ -91,27 +112,41 @@ export const Footer = () => {
 
             <div className="space-y-2 text-xs text-neutral-300">
               <p className="flex items-center gap-2">
-                <Phone className="w-4 h-4 text-brand-red" />
-                <a href="tel:+919876543210" className="hover:text-white transition-colors">+91 98765 43210</a> (Mon - Sat: 10AM - 8PM)
+                <Phone className="w-4 h-4 text-brand-red shrink-0" />
+                {displayPhone ? (
+                  <a href={`tel:${displayPhone.replace(/\s+/g, '')}`} className="hover:text-white transition-colors">
+                    {displayPhone}
+                  </a>
+                ) : (
+                  <span className="text-neutral-500">Phone configurable in Admin &gt; Store Pickup &amp; Info</span>
+                )}
               </p>
               <p className="flex items-center gap-2">
-                <Mail className="w-4 h-4 text-brand-red" />
-                <a href="mailto:concierge@b2bmenswear.com" className="hover:text-white transition-colors">concierge@b2bmenswear.com</a>
+                <Mail className="w-4 h-4 text-brand-red shrink-0" />
+                {displayEmail ? (
+                  <a href={`mailto:${displayEmail}`} className="hover:text-white transition-colors">
+                    {displayEmail}
+                  </a>
+                ) : (
+                  <span className="text-neutral-500">Support email configurable in Admin</span>
+                )}
               </p>
-              <p className="flex items-center gap-2">
-                <MessageSquare className="w-4 h-4 text-green-500" />
-                <a 
-                  href="https://wa.me/919876543210?text=Hello%20B2B%20Mens%20Wear,%20I%20need%20assistance%20with%20my%20order." 
-                  target="_blank" 
-                  rel="noopener noreferrer"
-                  className="hover:text-green-400 text-green-500 font-semibold transition-colors"
-                >
-                  WhatsApp VIP Support &rarr;
-                </a>
-              </p>
+              {whatsappRaw && (
+                <p className="flex items-center gap-2">
+                  <MessageSquare className="w-4 h-4 text-green-500 shrink-0" />
+                  <a
+                    href={`https://wa.me/${whatsappRaw}?text=${encodeURIComponent('Hello B2B MENSWEAR, I need assistance with my order.')}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:text-green-400 text-green-500 font-semibold transition-colors"
+                  >
+                    WhatsApp Support &rarr;
+                  </a>
+                </p>
+              )}
               <p className="flex items-start gap-2 pt-1 text-neutral-400">
                 <MapPin className="w-4 h-4 text-brand-red shrink-0 mt-0.5" />
-                <span>B2B Mens Wear Flagship Store, 42 Luxury Fashion Boulevard, Bandra West, Mumbai 400050</span>
+                <span>{displayAddress || 'Store address configurable in Admin > Store Pickup & Info'}</span>
               </p>
             </div>
           </div>
@@ -132,16 +167,21 @@ export const Footer = () => {
             </ul>
           </div>
 
-          {/* Customer Care */}
+          {/* Customer Care & Policies */}
           <div>
             <h4 className="text-xs font-bold uppercase tracking-widest text-white mb-4 border-l-2 border-brand-red pl-2">
-              Customer Care
+              Policies & Support
             </h4>
-            <ul className="space-y-2.5 text-xs text-neutral-400">
+            <ul className="space-y-2 text-xs text-neutral-400">
               <li><Link href="/account?tab=orders" className="hover:text-brand-red transition-colors">Track Your Order</Link></li>
-              <li><Link href="/contact" className="hover:text-brand-red transition-colors">Contact Concierge</Link></li>
-              <li><Link href="/account" className="hover:text-brand-red transition-colors">My Account & Wishlist</Link></li>
-              <li><Link href="/about" className="hover:text-brand-red transition-colors">Our Brand Heritage</Link></li>
+              <li><Link href="/shipping-policy" className="hover:text-brand-red transition-colors">Shipping & Delivery Policy</Link></li>
+              <li><Link href="/returns-policy" className="hover:text-brand-red transition-colors">Returns & Refunds Policy</Link></li>
+              <li><Link href="/cancellation-policy" className="hover:text-brand-red transition-colors">Cancellation Policy</Link></li>
+              <li><Link href="/privacy-policy" className="hover:text-brand-red transition-colors">Privacy Policy</Link></li>
+              <li><Link href="/terms" className="hover:text-brand-red transition-colors">Terms & Conditions</Link></li>
+              <li><Link href="/faq" className="hover:text-brand-red transition-colors">Frequently Asked Questions</Link></li>
+              <li><Link href="/contact" className="hover:text-brand-red transition-colors">Contact Us</Link></li>
+              <li><Link href="/about" className="hover:text-brand-red transition-colors">About Us</Link></li>
               <li><Link href="/admin" className="text-brand-red hover:underline font-semibold">Admin Panel Portal</Link></li>
             </ul>
           </div>
