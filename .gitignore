@@ -5,6 +5,7 @@ node_modules/
 out
 out/
 .wrangler
+.open-next
 .env*
 !.env.example
 .DS_Store
