@@ -40,7 +40,8 @@ import {
   MessageSquare,
   Truck,
   MapPin,
-  CreditCard
+  CreditCard,
+  Images
 } from 'lucide-react';
 
 export default function AdminPage() {
@@ -70,7 +71,7 @@ export default function AdminPage() {
   } = useStore();
 
   const [activeTab, setActiveTab] = useState<
-    'analytics' | 'products' | 'orders' | 'shipping' | 'pickup' | 'categories' | 'coupons' | 'banners' | 'reviews'
+    'analytics' | 'products' | 'orders' | 'shipping' | 'pickup' | 'categories' | 'coupons' | 'banners' | 'reviews' | 'media'
   >('analytics');
   const [adminOrders, setAdminOrders] = useState<Order[]>([]);
   const [selectedShipmentOrder, setSelectedShipmentOrder] = useState<Order | null>(null);
@@ -116,6 +117,19 @@ export default function AdminPage() {
 
   // Category Modal
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+
+  // Media Library (Supabase Storage browser)
+  interface MediaFile {
+    name: string;
+    path: string;
+    folder: string;
+    size: number;
+    createdAt: string;
+    url: string;
+  }
+  const [mediaFiles, setMediaFiles] = useState<MediaFile[]>([]);
+  const [mediaLoading, setMediaLoading] = useState(false);
+  const [isMediaUploading, setIsMediaUploading] = useState(false);
   const [newCatName, setNewCatName] = useState('');
   const [newCatSlug, setNewCatSlug] = useState('');
   const [newCatDesc, setNewCatDesc] = useState('');
@@ -184,6 +198,89 @@ export default function AdminPage() {
     } finally {
       setIsUploadingBannerImage(false);
     }
+  };
+
+  const loadMediaFiles = async () => {
+    if (!isSupabaseConfigured() || !supabase) return;
+    setMediaLoading(true);
+    try {
+      const bucket = supabase.storage.from('product-images');
+      const root = await bucket.list('', { limit: 1000 });
+      if (root.error) throw root.error;
+
+      const items: MediaFile[] = [];
+      const pushFiles = (prefix: string, files: any[]) => {
+        for (const f of files) {
+          if (f.id === null) continue; // folder placeholder
+          const path = prefix ? `${prefix}/${f.name}` : f.name;
+          items.push({
+            name: f.name,
+            path,
+            folder: prefix || 'root',
+            size: f.metadata?.size ?? 0,
+            createdAt: f.created_at || f.updated_at || '',
+            url: bucket.getPublicUrl(path).data.publicUrl,
+          });
+        }
+      };
+
+      const rootItems = root.data ?? [];
+      pushFiles('', rootItems);
+      for (const folder of rootItems.filter((i: any) => i.id === null)) {
+        const sub = await bucket.list(folder.name, { limit: 1000 });
+        if (!sub.error) pushFiles(folder.name, sub.data ?? []);
+      }
+      setMediaFiles(items);
+    } catch (err: any) {
+      console.error('Failed to load media library:', err);
+      showToast('Failed to load media library', 'error');
+    } finally {
+      setMediaLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'media') loadMediaFiles();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab]);
+
+  const handleMediaUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    e.target.value = '';
+    if (!files || files.length === 0) return;
+    if (!isSupabaseConfigured() || !supabase) {
+      showToast('Supabase storage is not configured', 'error');
+      return;
+    }
+    setIsMediaUploading(true);
+    try {
+      const bucket = supabase.storage.from('product-images');
+      for (const file of Array.from(files)) {
+        const ext = file.name.split('.').pop() || 'jpg';
+        const path = `library/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        const { error } = await bucket.upload(path, file, { upsert: false });
+        if (error) throw error;
+      }
+      showToast(`${files.length} file(s) uploaded`, 'success');
+      await loadMediaFiles();
+    } catch (err: any) {
+      console.error('Media upload failed:', err);
+      showToast(err?.message || 'Upload failed', 'error');
+    } finally {
+      setIsMediaUploading(false);
+    }
+  };
+
+  const handleDeleteMediaFile = async (path: string) => {
+    if (!supabase) return;
+    if (!confirm(`Delete "${path}" from storage? This cannot be undone.`)) return;
+    const { error } = await supabase.storage.from('product-images').remove([path]);
+    if (error) {
+      showToast(error.message || 'Delete failed', 'error');
+      return;
+    }
+    setMediaFiles((prev) => prev.filter((f) => f.path !== path));
+    showToast('File deleted', 'success');
   };
 
   const handleSaveBanner = (e: React.FormEvent) => {
@@ -328,6 +425,7 @@ export default function AdminPage() {
       itemCount: 10,
       featured: newCatFeatured,
     });
+    setProdCategory(slug);
     setIsCategoryModalOpen(false);
     setNewCatName('');
     setNewCatSlug('');
@@ -679,6 +777,16 @@ export default function AdminPage() {
           >
             <MessageSquare className="w-4 h-4 text-brand-red" />
             <span>Reviews ({reviews.length})</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('media')}
+            className={`px-4 py-2.5 flex items-center gap-2 transition-colors ${
+              activeTab === 'media' ? 'bg-brand-black text-white' : 'text-neutral-600 hover:bg-neutral-100'
+            }`}
+          >
+            <Images className="w-4 h-4 text-brand-red" />
+            <span>Media Library</span>
           </button>
         </div>
 
@@ -1490,6 +1598,85 @@ export default function AdminPage() {
             </div>
           );
         })()}
+
+        {/* TAB 8: MEDIA LIBRARY (Supabase Storage) */}
+        {activeTab === 'media' && (
+          <div className="space-y-6 animate-fade-in">
+            <div className="bg-white p-4 border border-neutral-200 flex justify-between items-center">
+              <h3 className="text-sm font-bold uppercase tracking-wider text-brand-black">
+                Product Images &amp; Media ({mediaFiles.length})
+              </h3>
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={loadMediaFiles}
+                  className="btn-outline py-2 px-4 text-xs font-bold uppercase flex items-center gap-1.5"
+                >
+                  <Loader2 className={`w-4 h-4 ${mediaLoading ? 'animate-spin' : ''}`} /> Refresh
+                </button>
+                <label
+                  className={`btn-red py-2 px-4 text-xs font-bold uppercase flex items-center gap-1.5 cursor-pointer ${
+                    isMediaUploading ? 'opacity-50 pointer-events-none' : ''
+                  }`}
+                >
+                  {isMediaUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />}
+                  {isMediaUploading ? 'Uploading...' : 'Upload Files'}
+                  <input
+                    type="file"
+                    multiple
+                    accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                    className="hidden"
+                    onChange={handleMediaUpload}
+                    disabled={isMediaUploading}
+                  />
+                </label>
+              </div>
+            </div>
+
+            {mediaLoading ? (
+              <div className="bg-white border border-neutral-200 p-10 text-center text-neutral-400 text-xs">
+                <Loader2 className="w-6 h-6 mx-auto mb-3 animate-spin text-brand-red" />
+                Loading media library...
+              </div>
+            ) : mediaFiles.length === 0 ? (
+              <div className="bg-white border border-neutral-200 p-10 text-center text-neutral-400 text-xs">
+                <Images className="w-10 h-10 mx-auto mb-3 text-neutral-300" />
+                <p>No files in the product-images bucket yet. Upload files or add product photos.</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+                {mediaFiles.map((file) => (
+                  <div key={file.path} className="bg-white border border-neutral-200 overflow-hidden group">
+                    <div className="relative aspect-square bg-neutral-100">
+                      <Image src={file.url} alt={file.name} fill className="object-cover" unoptimized />
+                      <button
+                        onClick={() => handleDeleteMediaFile(file.path)}
+                        className="absolute top-2 right-2 w-7 h-7 bg-black/70 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-brand-red"
+                        title="Delete file"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <div className="p-2.5">
+                      <p className="text-[11px] font-bold text-brand-black truncate" title={file.path}>{file.name}</p>
+                      <p className="text-[10px] text-neutral-400 mt-0.5">
+                        {file.folder} • {(file.size / 1024).toFixed(0)} KB
+                      </p>
+                      <button
+                        onClick={() => {
+                          navigator.clipboard.writeText(file.url);
+                          showToast('Image URL copied', 'success');
+                        }}
+                        className="mt-1.5 text-[10px] font-bold uppercase tracking-wider text-brand-red hover:underline"
+                      >
+                        Copy URL
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* BANNER ADD MODAL */}
@@ -1658,15 +1845,26 @@ export default function AdminPage() {
                 </div>
                 <div>
                   <label className="font-bold uppercase text-brand-black block mb-1">Department Category *</label>
-                  <select
-                    value={prodCategory}
-                    onChange={(e) => setProdCategory(e.target.value)}
-                    className="w-full border p-2.5 bg-neutral-50 focus:border-brand-black uppercase font-bold"
-                  >
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.slug}>{c.name}</option>
-                    ))}
-                  </select>
+                  <div className="flex gap-2">
+                    <select
+                      value={prodCategory}
+                      onChange={(e) => setProdCategory(e.target.value)}
+                      className="flex-1 border p-2.5 bg-neutral-50 focus:border-brand-black uppercase font-bold"
+                    >
+                      {categories.length === 0 && <option value="">No categories — add one</option>}
+                      {categories.map((c) => (
+                        <option key={c.id} value={c.slug}>{c.name}</option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => setIsCategoryModalOpen(true)}
+                      className="btn-outline px-3 text-[10px] font-bold uppercase whitespace-nowrap"
+                      title="Create a new category"
+                    >
+                      <Plus className="w-3.5 h-3.5 inline mr-1" /> New
+                    </button>
+                  </div>
                 </div>
               </div>
 
