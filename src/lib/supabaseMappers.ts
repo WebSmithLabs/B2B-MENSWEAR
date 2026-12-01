@@ -72,6 +72,7 @@ export const categoryFromRow = (row: Row): Category => ({
   image: row.image ?? '',
   itemCount: row.item_count ?? 0,
   featured: row.featured ?? false,
+  isActive: row.is_active ?? true,
 });
 
 export const categoryToRow = (c: Partial<Category> & { id?: string }): Row => {
@@ -83,6 +84,7 @@ export const categoryToRow = (c: Partial<Category> & { id?: string }): Row => {
   if (c.image !== undefined) row.image = c.image;
   if (c.itemCount !== undefined) row.item_count = c.itemCount;
   if (c.featured !== undefined) row.featured = c.featured;
+  if (c.isActive !== undefined) row.is_active = c.isActive;
   return row;
 };
 

@@ -32,6 +32,7 @@ export interface Category {
   image: string;
   itemCount: number;
   featured?: boolean;
+  isActive?: boolean;
 }
 
 export interface CartItem {

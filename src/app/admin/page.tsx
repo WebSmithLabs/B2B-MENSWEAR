@@ -33,6 +33,7 @@ import {
   Filter,
   ShieldAlert,
   Eye,
+  EyeOff,
   CheckCircle2,
   Lock,
   LogOut,
@@ -117,6 +118,7 @@ export default function AdminPage() {
 
   // Category Modal
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
 
   // Media Library (Supabase Storage browser)
   interface MediaFile {
@@ -153,6 +155,9 @@ export default function AdminPage() {
   const [newCatDesc, setNewCatDesc] = useState('');
   const [newCatImage, setNewCatImage] = useState('');
   const [newCatFeatured, setNewCatFeatured] = useState(true);
+  const [newCatIsActive, setNewCatIsActive] = useState(true);
+  const [isUploadingCategoryImage, setIsUploadingCategoryImage] = useState(false);
+  const [catPreviewError, setCatPreviewError] = useState(false);
 
   // Coupon Form
   const [isCouponModalOpen, setIsCouponModalOpen] = useState(false);
@@ -216,6 +221,54 @@ export default function AdminPage() {
     } finally {
       setIsUploadingBannerImage(false);
     }
+  };
+
+  const handleCategoryImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setIsUploadingCategoryImage(true);
+    try {
+      const url = await uploadImageToStorage(file, 'categories');
+      setNewCatImage(url);
+      setCatPreviewError(false);
+      showToast('Category preview image uploaded', 'success');
+    } catch (err: any) {
+      console.error('Category image upload failed:', err);
+      showToast(err?.message || 'Image upload failed', 'error');
+    } finally {
+      setIsUploadingCategoryImage(false);
+    }
+  };
+
+  const handleCloseCategoryModal = () => {
+    setIsCategoryModalOpen(false);
+    setEditingCategoryId(null);
+    setCatPreviewError(false);
+  };
+
+  const handleOpenNewCategory = () => {
+    setEditingCategoryId(null);
+    setNewCatName('');
+    setNewCatSlug('');
+    setNewCatDesc('');
+    setNewCatImage('');
+    setNewCatFeatured(true);
+    setNewCatIsActive(true);
+    setCatPreviewError(false);
+    setIsCategoryModalOpen(true);
+  };
+
+  const handleEditCategory = (cat: Category) => {
+    setEditingCategoryId(cat.id);
+    setNewCatName(cat.name);
+    setNewCatSlug(cat.slug);
+    setNewCatDesc(cat.description);
+    setNewCatImage(cat.image);
+    setNewCatFeatured(Boolean(cat.featured));
+    setNewCatIsActive(cat.isActive !== false);
+    setCatPreviewError(false);
+    setIsCategoryModalOpen(true);
   };
 
   const loadMediaFiles = async () => {
@@ -454,25 +507,48 @@ export default function AdminPage() {
 
   const handleSaveCategory = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newCatName || !newCatImage) {
-      showToast('Please fill out category fields', 'error');
+    const trimmedName = newCatName.trim();
+    const trimmedImage = newCatImage.trim();
+    const slug = (newCatSlug.trim() || trimmedName)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+
+    if (!trimmedName || !trimmedImage || !slug) {
+      showToast('Please provide a category name and preview picture', 'error');
       return;
     }
-    const slug = newCatSlug || newCatName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-    addCategory({
-      name: newCatName,
+
+    if (categories.some((c) => c.slug === slug && c.id !== editingCategoryId)) {
+      showToast('A category with this slug already exists', 'error');
+      return;
+    }
+
+    const itemCount = products.filter((p) => p.category === slug).length;
+    const payload = {
+      name: trimmedName,
       slug,
-      description: newCatDesc || 'Exclusive luxury collection for gentlemen.',
-      image: newCatImage,
-      itemCount: 10,
+      description: newCatDesc.trim() || 'Exclusive luxury collection for gentlemen.',
+      image: trimmedImage,
+      itemCount,
       featured: newCatFeatured,
-    });
-    setProdCategory(slug);
-    setIsCategoryModalOpen(false);
+      isActive: newCatIsActive,
+    };
+
+    if (editingCategoryId) {
+      updateCategory(editingCategoryId, payload);
+    } else {
+      addCategory(payload);
+      setProdCategory(slug);
+    }
+
+    handleCloseCategoryModal();
     setNewCatName('');
     setNewCatSlug('');
     setNewCatDesc('');
     setNewCatImage('');
+    setNewCatFeatured(true);
+    setNewCatIsActive(true);
   };
 
   const handleSaveCoupon = (e: React.FormEvent) => {
@@ -1365,51 +1441,142 @@ export default function AdminPage() {
         {/* TAB 4: CATEGORIES MANAGEMENT */}
         {activeTab === 'categories' && (
           <div className="space-y-6 animate-fade-in">
-            <div className="flex justify-between items-center bg-white p-4 border border-neutral-200">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-brand-black">
-                Department Categories ({categories.length})
-              </h3>
+            <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 bg-white p-4 border border-neutral-200">
+              <div>
+                <h3 className="text-sm font-bold uppercase tracking-wider text-brand-black">
+                  Department Categories ({categories.length})
+                </h3>
+                <p className="text-[11px] text-neutral-500 mt-0.5">
+                  {categories.filter((c) => c.isActive !== false).length} active on storefront ·{' '}
+                  {categories.filter((c) => c.isActive === false).length} disabled
+                </p>
+              </div>
               <button
-                onClick={() => setIsCategoryModalOpen(true)}
-                className="btn-red py-2 px-4 text-xs font-bold uppercase flex items-center gap-1.5"
+                onClick={handleOpenNewCategory}
+                className="btn-red py-2 px-4 text-xs font-bold uppercase flex items-center gap-1.5 self-start sm:self-auto"
               >
                 <Plus className="w-4 h-4" /> Add Category
               </button>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {categories.map((cat) => (
-                <div key={cat.id} className="bg-white border border-neutral-200 overflow-hidden shadow-sm flex flex-col justify-between">
-                  <div>
-                    <div className="relative aspect-[16/9] w-full bg-neutral-100">
-                      <Image src={cat.image} alt={cat.name} fill className="object-cover" />
-                    </div>
-                    <div className="p-4">
-                      <div className="flex justify-between items-start">
-                        <h4 className="font-bold uppercase text-brand-black text-sm">{cat.name}</h4>
-                        <span className="text-[10px] font-mono text-neutral-400">/{cat.slug}</span>
+              {categories.map((cat) => {
+                const isActive = cat.isActive !== false;
+                const productCount = products.filter((p) => p.category === cat.slug).length;
+                return (
+                  <div
+                    key={cat.id}
+                    className={`border overflow-hidden shadow-sm flex flex-col justify-between transition-colors ${
+                      isActive ? 'bg-white border-neutral-200' : 'bg-neutral-50 border-neutral-300 opacity-85'
+                    }`}
+                  >
+                    <div>
+                      <div className="relative aspect-[16/9] w-full bg-neutral-100 group">
+                        {cat.image ? (
+                          <Image
+                            src={cat.image}
+                            alt={cat.name}
+                            fill
+                            className={`object-cover transition-all ${!isActive ? 'grayscale opacity-60' : ''}`}
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-neutral-400 text-xs">
+                            No Preview Image
+                          </div>
+                        )}
+                        <div className="absolute top-2.5 left-2.5 flex flex-wrap gap-1.5">
+                          <span
+                            className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 shadow-sm ${
+                              isActive ? 'bg-emerald-600 text-white' : 'bg-neutral-900 text-neutral-200'
+                            }`}
+                          >
+                            {isActive ? 'Active' : 'Disabled'}
+                          </span>
+                          {cat.featured && (
+                            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 bg-brand-red text-white shadow-sm">
+                              Featured
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleEditCategory(cat)}
+                          className="absolute bottom-2.5 right-2.5 bg-black/75 hover:bg-black text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-1.5 flex items-center gap-1 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
+                        >
+                          <ImagePlus className="w-3.5 h-3.5" /> Change Photo
+                        </button>
                       </div>
-                      <p className="text-xs text-neutral-600 mt-2 line-clamp-2">{cat.description}</p>
+                      <div className="p-4">
+                        <div className="flex justify-between items-start gap-2">
+                          <h4 className="font-bold uppercase text-brand-black text-sm">{cat.name}</h4>
+                          <span className="text-[10px] font-mono text-neutral-400 shrink-0">/{cat.slug}</span>
+                        </div>
+                        <p className="text-xs text-neutral-600 mt-2 line-clamp-2">{cat.description}</p>
+                        <p className="text-[11px] font-bold text-neutral-500 mt-3">
+                          {productCount} {productCount === 1 ? 'product' : 'products'} linked
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="px-4 py-3 border-t border-neutral-100 bg-neutral-50/70 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleEditCategory(cat)}
+                          className="px-2.5 py-1.5 border border-neutral-300 bg-white hover:border-black text-neutral-800 text-[11px] font-bold uppercase flex items-center gap-1"
+                          title="Edit category details and preview picture"
+                        >
+                          <Edit2 className="w-3 h-3" /> Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateCategory(cat.id, { isActive: !isActive })}
+                          className={`px-2.5 py-1.5 border text-[11px] font-bold uppercase flex items-center gap-1 ${
+                            isActive
+                              ? 'border-neutral-300 bg-white hover:border-amber-600 hover:text-amber-700 text-neutral-700'
+                              : 'border-emerald-600 bg-emerald-600 hover:bg-emerald-700 text-white'
+                          }`}
+                          title={isActive ? 'Hide this category from storefront' : 'Show this category on storefront'}
+                        >
+                          {isActive ? (
+                            <>
+                              <EyeOff className="w-3 h-3" /> Disable
+                            </>
+                          ) : (
+                            <>
+                              <Eye className="w-3 h-3" /> Enable
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateCategory(cat.id, { featured: !cat.featured })}
+                          className={`px-2 py-1.5 border text-[11px] font-bold uppercase flex items-center gap-1 ${
+                            cat.featured
+                              ? 'border-brand-red/30 bg-red-50 text-brand-red hover:bg-red-100'
+                              : 'border-neutral-300 bg-white text-neutral-500 hover:text-black'
+                          }`}
+                          title={cat.featured ? 'Remove from Homepage Featured Categories' : 'Show on Homepage Featured Categories'}
+                        >
+                          <Star className={`w-3 h-3 ${cat.featured ? 'fill-current' : ''}`} />
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (confirm(`Delete category ${cat.name}?`)) {
+                            deleteCategory(cat.id);
+                          }
+                        }}
+                        className="p-1.5 text-neutral-400 hover:text-brand-red transition-colors"
+                        title="Delete category permanently"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </div>
                   </div>
-
-                  <div className="p-4 pt-0 border-t border-neutral-100 mt-2 flex justify-between items-center">
-                    <span className="text-[11px] font-bold text-neutral-500">
-                      {products.filter((p) => p.category === cat.slug).length} products active
-                    </span>
-                    <button
-                      onClick={() => {
-                        if (confirm(`Delete category ${cat.name}?`)) {
-                          deleteCategory(cat.id);
-                        }
-                      }}
-                      className="text-xs font-bold text-brand-red uppercase hover:underline"
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
@@ -1930,12 +2097,14 @@ export default function AdminPage() {
                     >
                       {categories.length === 0 && <option value="">No categories — add one</option>}
                       {categories.map((c) => (
-                        <option key={c.id} value={c.slug}>{c.name}</option>
+                        <option key={c.id} value={c.slug}>
+                          {c.name}{c.isActive === false ? ' (Disabled)' : ''}
+                        </option>
                       ))}
                     </select>
                     <button
                       type="button"
-                      onClick={() => setIsCategoryModalOpen(true)}
+                      onClick={handleOpenNewCategory}
                       className="btn-outline px-3 text-[10px] font-bold uppercase whitespace-nowrap"
                       title="Create a new category"
                     >
@@ -2094,41 +2263,114 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* CATEGORY ADD MODAL */}
+      {/* CATEGORY ADD / EDIT MODAL */}
       {isCategoryModalOpen && (
         <div className="fixed inset-0 z-50 overflow-y-auto animate-fade-in flex items-center justify-center p-4">
-          <div className="fixed inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setIsCategoryModalOpen(false)} />
-          <div className="relative bg-white w-full max-w-md p-6 shadow-2xl border border-neutral-300 z-10">
+          <div className="fixed inset-0 bg-black/70 backdrop-blur-sm" onClick={handleCloseCategoryModal} />
+          <div className="relative bg-white w-full max-w-lg max-h-[92vh] overflow-y-auto p-6 shadow-2xl border border-neutral-300 z-10">
             <div className="flex items-center justify-between pb-4 border-b border-neutral-200">
-              <h3 className="text-base font-black uppercase text-brand-black">Add New Category</h3>
-              <button onClick={() => setIsCategoryModalOpen(false)}>
+              <h3 className="text-base font-black uppercase text-brand-black">
+                {editingCategoryId ? 'Edit Category' : 'Add New Category'}
+              </h3>
+              <button type="button" onClick={handleCloseCategoryModal}>
                 <X className="w-5 h-5 text-neutral-400 hover:text-black" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveCategory} className="mt-4 space-y-3 text-xs">
+            <form onSubmit={handleSaveCategory} className="mt-4 space-y-4 text-xs">
               <div>
-                <label className="font-bold uppercase text-brand-black block mb-1">Category Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={newCatName}
-                  onChange={(e) => setNewCatName(e.target.value)}
-                  placeholder="E.g. Traditional Wear"
-                  className="w-full border p-2.5 bg-neutral-50"
-                />
-              </div>
-              <div>
-                <label className="font-bold uppercase text-brand-black block mb-1">Image URL *</label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="font-bold uppercase text-brand-black">Preview Picture *</label>
+                  <label className="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1 border border-neutral-300 bg-neutral-50 hover:border-black hover:bg-white font-bold uppercase text-[10px]">
+                    {isUploadingCategoryImage ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" /> Uploading...
+                      </>
+                    ) : (
+                      <>
+                        <ImagePlus className="w-3.5 h-3.5" /> Upload Picture
+                      </>
+                    )}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleCategoryImageUpload}
+                      disabled={isUploadingCategoryImage}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
+                <div className="relative aspect-[16/9] w-full bg-neutral-100 border border-neutral-200 overflow-hidden mb-2 flex items-center justify-center">
+                  {newCatImage.trim() && !catPreviewError ? (
+                    <>
+                      <img
+                        src={newCatImage.trim()}
+                        alt={newCatName || 'Category preview'}
+                        onError={() => setCatPreviewError(true)}
+                        onLoad={() => setCatPreviewError(false)}
+                        className={`w-full h-full object-cover transition-all ${!newCatIsActive ? 'grayscale opacity-60' : ''}`}
+                      />
+                      {!newCatIsActive && (
+                        <span className="absolute top-2 left-2 bg-neutral-900/90 text-white text-[10px] font-bold uppercase px-2 py-0.5">
+                          Disabled
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <div className="text-center px-4 text-neutral-400">
+                      <ImageIcon className="w-6 h-6 mx-auto mb-1 opacity-50" />
+                      <span className="text-[11px] block">
+                        {catPreviewError
+                          ? 'Preview failed to load — check URL or upload another image'
+                          : 'Upload a preview picture or paste an image URL below'}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
                 <input
                   type="text"
                   required
                   value={newCatImage}
-                  onChange={(e) => setNewCatImage(e.target.value)}
-                  placeholder="https://images.unsplash.com/..."
+                  onChange={(e) => {
+                    setNewCatImage(e.target.value);
+                    setCatPreviewError(false);
+                  }}
+                  placeholder="https://images.unsplash.com/... or upload above"
                   className="w-full border p-2.5 bg-neutral-50 font-mono text-[11px]"
                 />
               </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold uppercase text-brand-black block mb-1">Category Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={newCatName}
+                    onChange={(e) => setNewCatName(e.target.value)}
+                    placeholder="E.g. Traditional Wear"
+                    className="w-full border p-2.5 bg-neutral-50"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold uppercase text-brand-black block mb-1">URL Slug</label>
+                  <input
+                    type="text"
+                    value={newCatSlug}
+                    onChange={(e) => setNewCatSlug(e.target.value)}
+                    placeholder="auto-generated-from-name"
+                    className="w-full border p-2.5 bg-neutral-50 font-mono text-[11px]"
+                  />
+                  {editingCategoryId && (
+                    <p className="text-[10px] text-neutral-500 mt-1">
+                      Keep unchanged so linked products stay matched.
+                    </p>
+                  )}
+                </div>
+              </div>
+
               <div>
                 <label className="font-bold uppercase text-brand-black block mb-1">Description</label>
                 <textarea
@@ -2140,19 +2382,56 @@ export default function AdminPage() {
                 />
               </div>
 
+              <div className="space-y-2.5 pt-1 border-t border-neutral-100">
+                <label className="flex items-start gap-2.5 cursor-pointer pt-2">
+                  <input
+                    type="checkbox"
+                    checked={newCatIsActive}
+                    onChange={(e) => setNewCatIsActive(e.target.checked)}
+                    className="mt-0.5 accent-brand-black"
+                  />
+                  <span>
+                    <span className="font-bold uppercase text-brand-black block">
+                      Active (Visible on Storefront)
+                    </span>
+                    <span className="text-[11px] text-neutral-500">
+                      Uncheck to disable and hide this category from homepage, menu, and shop filters.
+                    </span>
+                  </span>
+                </label>
+
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={newCatFeatured}
+                    onChange={(e) => setNewCatFeatured(e.target.checked)}
+                    className="mt-0.5 accent-brand-red"
+                  />
+                  <span>
+                    <span className="font-bold uppercase text-brand-black block">
+                      Featured on Homepage
+                    </span>
+                    <span className="text-[11px] text-neutral-500">
+                      Include in the homepage Featured Categories showcase (up to 6 active categories).
+                    </span>
+                  </span>
+                </label>
+              </div>
+
               <div className="pt-4 flex gap-2">
                 <button
                   type="button"
-                  onClick={() => setIsCategoryModalOpen(false)}
+                  onClick={handleCloseCategoryModal}
                   className="flex-1 btn-outline py-2.5 text-xs text-center"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 btn-red py-2.5 text-xs text-center font-bold uppercase"
+                  disabled={isUploadingCategoryImage}
+                  className="flex-1 btn-red py-2.5 text-xs text-center font-bold uppercase disabled:opacity-50"
                 >
-                  Save Category
+                  {editingCategoryId ? 'Update Category' : 'Save Category'}
                 </button>
               </div>
             </form>

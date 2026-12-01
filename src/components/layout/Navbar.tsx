@@ -22,7 +22,7 @@ import {
 
 export const Navbar = () => {
   const pathname = usePathname();
-  const { cartCount, wishlist, setIsCartOpen, setIsSearchOpen, user, shippingSettings, siteSettings } = useStore();
+  const { cartCount, wishlist, setIsCartOpen, setIsSearchOpen, user, shippingSettings, siteSettings, categories } = useStore();
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [categoriesDropdownOpen, setCategoriesDropdownOpen] = useState(false);
@@ -51,18 +51,22 @@ export const Navbar = () => {
     { label: 'Contact', href: '/contact' },
   ];
 
-  const categorySublinks = [
-    { name: "Men's T-Shirts", href: '/shop?category=t-shirts' },
-    { name: 'Shirts', href: '/shop?category=shirts' },
-    { name: 'Casual Wear', href: '/shop?category=casual-wear' },
-    { name: 'Formal Wear', href: '/shop?category=formal-wear' },
-    { name: 'Jeans', href: '/shop?category=jeans' },
-    { name: 'Trousers', href: '/shop?category=trousers' },
-    { name: 'Hoodies', href: '/shop?category=hoodies' },
-    { name: 'Jackets', href: '/shop?category=jackets' },
-    { name: 'Traditional Wear', href: '/shop?category=traditional-wear' },
-    { name: 'Accessories', href: '/shop?category=accessories' },
-  ];
+  const activeCats = categories.filter((c) => c.isActive !== false);
+  const categorySublinks =
+    activeCats.length > 0
+      ? activeCats.map((c) => ({ name: c.name, href: `/shop?category=${c.slug}` }))
+      : [
+          { name: "Men's T-Shirts", href: '/shop?category=t-shirts' },
+          { name: 'Shirts', href: '/shop?category=shirts' },
+          { name: 'Casual Wear', href: '/shop?category=casual-wear' },
+          { name: 'Formal Wear', href: '/shop?category=formal-wear' },
+          { name: 'Jeans', href: '/shop?category=jeans' },
+          { name: 'Trousers', href: '/shop?category=trousers' },
+          { name: 'Hoodies', href: '/shop?category=hoodies' },
+          { name: 'Jackets', href: '/shop?category=jackets' },
+          { name: 'Traditional Wear', href: '/shop?category=traditional-wear' },
+          { name: 'Accessories', href: '/shop?category=accessories' },
+        ];
 
   return (
     <>
@@ -162,7 +166,7 @@ export const Navbar = () => {
                               href="/categories"
                               className="text-[11px] font-bold text-brand-red hover:underline uppercase tracking-wider flex items-center justify-between"
                             >
-                              View All 10 Categories &rarr;
+                              View All {categorySublinks.length} Categories &rarr;
                             </Link>
                           </div>
                         </div>

@@ -346,8 +346,10 @@ function ShopContent() {
                   <span>All Categories</span>
                   <span>{products.length}</span>
                 </button>
-                {categories.map((cat) => {
-                  const count = products.filter((p) => p.category === cat.slug).length;
+                {categories
+                  .filter((cat) => cat.isActive !== false)
+                  .map((cat) => {
+                    const count = products.filter((p) => p.category === cat.slug).length;
                   const isSelected = selectedCategory === cat.slug;
                   return (
                     <button
@@ -503,8 +505,10 @@ function ShopContent() {
                   >
                     All Categories
                   </button>
-                  {categories.map((cat) => (
-                    <button
+                  {categories
+                    .filter((cat) => cat.isActive !== false)
+                    .map((cat) => (
+                      <button
                       key={cat.id}
                       onClick={() => setSelectedCategory(cat.slug)}
                       className={`w-full text-left py-1.5 px-2 ${selectedCategory === cat.slug ? 'bg-black text-white font-bold' : 'text-neutral-700'}`}

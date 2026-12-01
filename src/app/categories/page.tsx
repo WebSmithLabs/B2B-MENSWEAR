@@ -8,6 +8,7 @@ import { ArrowRight, Sparkles } from 'lucide-react';
 
 export default function CategoriesPage() {
   const { categories, products } = useStore();
+  const activeCategories = categories.filter((c) => c.isActive !== false);
 
   return (
     <div className="bg-white min-h-screen">
@@ -18,7 +19,7 @@ export default function CategoriesPage() {
             MENSWEAR DEPARTMENTS
           </span>
           <h1 className="text-3xl sm:text-5xl font-black uppercase tracking-tight text-white font-display">
-            Explore All 10 Categories
+            Explore All {activeCategories.length} Categories
           </h1>
           <p className="text-xs sm:text-base text-neutral-300 mt-3 font-light leading-relaxed">
             From handcrafted Italian-cut tailoring and genuine lambskin jackets to raw selvedge denim and Egyptian Supima cotton essentials.
@@ -28,10 +29,14 @@ export default function CategoriesPage() {
 
       {/* Categories Grid */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+        {activeCategories.length === 0 ? (
+          <div className="text-center py-16 text-xs text-neutral-500">
+            No active categories configured yet.
+          </div>
+        ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
-          {categories.map((cat, index) => {
-            const actualCount = products.filter((p) => p.category === cat.slug).length;
-            const count = actualCount > 0 ? actualCount : cat.itemCount;
+          {activeCategories.map((cat, index) => {
+            const count = products.filter((p) => p.category === cat.slug).length;
 
             return (
               <div
@@ -87,6 +92,7 @@ export default function CategoriesPage() {
             );
           })}
         </div>
+        )}
       </div>
     </div>
   );
