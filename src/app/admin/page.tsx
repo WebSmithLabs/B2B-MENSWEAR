@@ -130,6 +130,24 @@ export default function AdminPage() {
   const [mediaFiles, setMediaFiles] = useState<MediaFile[]>([]);
   const [mediaLoading, setMediaLoading] = useState(false);
   const [isMediaUploading, setIsMediaUploading] = useState(false);
+  const [mediaFilter, setMediaFilter] = useState<'all' | 'inuse' | 'unused'>('all');
+  const [isDeletingUnused, setIsDeletingUnused] = useState(false);
+
+  // Paths inside product-images bucket referenced by products, banners, categories
+  const referencedImagePaths = React.useMemo(() => {
+    const set = new Set<string>();
+    const addUrl = (url?: string) => {
+      if (!url) return;
+      const m = url.match(/product-images\/([^?]+)/);
+      if (m) set.add(decodeURIComponent(m[1]));
+    };
+    products.forEach((p) => (p.images || []).forEach(addUrl));
+    banners.forEach((b) => addUrl(b.image));
+    categories.forEach((c) => addUrl(c.image));
+    return set;
+  }, [products, banners, categories]);
+
+  const isMediaInUse = (path: string) => referencedImagePaths.has(path);
   const [newCatName, setNewCatName] = useState('');
   const [newCatSlug, setNewCatSlug] = useState('');
   const [newCatDesc, setNewCatDesc] = useState('');
@@ -281,6 +299,30 @@ export default function AdminPage() {
     }
     setMediaFiles((prev) => prev.filter((f) => f.path !== path));
     showToast('File deleted', 'success');
+  };
+
+  const handleDeleteUnusedMedia = async () => {
+    if (!supabase) return;
+    const unused = mediaFiles.filter((f) => !isMediaInUse(f.path));
+    if (unused.length === 0) {
+      showToast('No unused files found', 'info');
+      return;
+    }
+    if (!confirm(`Delete ${unused.length} unused file(s) from storage? This cannot be undone.`)) return;
+    setIsDeletingUnused(true);
+    try {
+      const { error } = await supabase.storage
+        .from('product-images')
+        .remove(unused.map((f) => f.path));
+      if (error) throw error;
+      setMediaFiles((prev) => prev.filter((f) => isMediaInUse(f.path)));
+      showToast(`${unused.length} unused file(s) deleted`, 'success');
+    } catch (err: any) {
+      console.error('Bulk delete failed:', err);
+      showToast(err?.message || 'Delete failed', 'error');
+    } finally {
+      setIsDeletingUnused(false);
+    }
   };
 
   const handleSaveBanner = (e: React.FormEvent) => {
@@ -1607,6 +1649,23 @@ export default function AdminPage() {
                 Product Images &amp; Media ({mediaFiles.length})
               </h3>
               <div className="flex items-center gap-3">
+                <select
+                  value={mediaFilter}
+                  onChange={(e) => setMediaFilter(e.target.value as 'all' | 'inuse' | 'unused')}
+                  className="border p-2 bg-neutral-50 text-xs font-bold uppercase"
+                >
+                  <option value="all">All files</option>
+                  <option value="inuse">In use</option>
+                  <option value="unused">Not in use</option>
+                </select>
+                <button
+                  onClick={handleDeleteUnusedMedia}
+                  disabled={isDeletingUnused || mediaFiles.every((f) => isMediaInUse(f.path))}
+                  className="btn-outline py-2 px-4 text-xs font-bold uppercase text-brand-red border-brand-red/40 hover:bg-brand-red hover:text-white disabled:opacity-40 disabled:pointer-events-none flex items-center gap-1.5"
+                >
+                  {isDeletingUnused ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                  Delete Unused ({mediaFiles.filter((f) => !isMediaInUse(f.path)).length})
+                </button>
                 <button
                   onClick={loadMediaFiles}
                   className="btn-outline py-2 px-4 text-xs font-bold uppercase flex items-center gap-1.5"
@@ -1644,10 +1703,27 @@ export default function AdminPage() {
               </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-                {mediaFiles.map((file) => (
+                {mediaFiles
+                  .filter((f) =>
+                    mediaFilter === 'all'
+                      ? true
+                      : mediaFilter === 'inuse'
+                      ? isMediaInUse(f.path)
+                      : !isMediaInUse(f.path)
+                  )
+                  .map((file) => {
+                  const inUse = isMediaInUse(file.path);
+                  return (
                   <div key={file.path} className="bg-white border border-neutral-200 overflow-hidden group">
                     <div className="relative aspect-square bg-neutral-100">
                       <Image src={file.url} alt={file.name} fill className="object-cover" unoptimized />
+                      <span
+                        className={`absolute top-2 left-2 text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 ${
+                          inUse ? 'bg-green-600 text-white' : 'bg-neutral-700/80 text-neutral-200'
+                        }`}
+                      >
+                        {inUse ? 'In use' : 'Unused'}
+                      </span>
                       <button
                         onClick={() => handleDeleteMediaFile(file.path)}
                         className="absolute top-2 right-2 w-7 h-7 bg-black/70 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-brand-red"
@@ -1672,7 +1748,8 @@ export default function AdminPage() {
                       </button>
                     </div>
                   </div>
-                ))}
+                  );
+                  })}
               </div>
             )}
           </div>
