@@ -9,6 +9,7 @@ import {
   Order,
   Coupon,
   ProductReview,
+  ReviewStatus,
   Banner,
   UserProfile,
   CustomerAddress,
@@ -27,7 +28,7 @@ import {
   productFromRow, productToRow,
   categoryFromRow, categoryToRow,
   couponFromRow, couponToRow,
-  reviewFromRow, reviewToRow,
+  reviewFromRow,
   bannerFromRow, bannerToRow,
 } from '@/lib/supabaseMappers';
 
@@ -116,9 +117,23 @@ interface StoreContextType {
   // Reviews
   reviews: ProductReview[];
   catalogReady: boolean;
-  addReview: (review: Omit<ProductReview, 'id' | 'createdAt'>) => Promise<boolean>;
+  refreshReviews: () => Promise<void>;
+  refreshAdminReviews: () => Promise<void>;
+  addReview: (review: {
+    productId: string;
+    userName: string;
+    rating: number;
+    title: string;
+    comment: string;
+  }) => Promise<{ ok: boolean; review?: ProductReview; message?: string; error?: string }>;
+  moderateReview: (
+    reviewId: string,
+    status: ReviewStatus,
+    adminNote?: string
+  ) => Promise<{ ok: boolean; review?: ProductReview; error?: string }>;
   deleteReview: (reviewId: string) => Promise<boolean>;
   getProductReviews: (productId: string) => ProductReview[];
+  getMyProductReviews: (productId: string) => ProductReview[];
   getProductRatingStats: (productId: string) => { rating: number; reviewCount: number };
 
   // Banners
@@ -166,12 +181,14 @@ const StoreContext = createContext<StoreContextType | undefined>(undefined);
 
 const LOCAL_STORAGE_PREFIX = 'b2b_mens_wear_';
 
-/** Computes average star rating and review count for a single product. */
+/** Computes average star rating and review count strictly from approved reviews for a single product. */
 function computeProductReviewStats(
   productId: string,
   allReviews: ProductReview[]
 ): { rating: number; reviewCount: number } {
-  const matching = allReviews.filter((r) => r.productId === productId);
+  const matching = allReviews.filter(
+    (r) => r.productId === productId && r.status === 'approved'
+  );
   if (matching.length === 0) {
     return { rating: 0, reviewCount: 0 };
   }
@@ -317,6 +334,33 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
+  const refreshReviews = async () => {
+    const client = supabase;
+    if (!isSupabaseConfigured() || !client) return;
+    const { data, error } = await client
+      .from('reviews')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error) {
+      console.error('Failed to refresh reviews:', error);
+      return;
+    }
+    const loaded = (data ?? []).map(reviewFromRow);
+    setReviews(loaded);
+    setProducts((prev) => syncProductsWithReviews(prev, loaded));
+  };
+
+  const refreshAdminReviews = async () => {
+    const res = await apiRequest<{ reviews?: ProductReview[] }>('/api/admin/reviews', {
+      cache: 'no-store',
+    });
+    if (res.ok && Array.isArray(res.data.reviews)) {
+      const loaded = res.data.reviews;
+      setReviews(loaded);
+      setProducts((prev) => syncProductsWithReviews(prev, loaded));
+    }
+  };
+
   // Load public catalog + delivery configuration on mount
   useEffect(() => {
     refreshDeliveryConfig();
@@ -426,7 +470,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return () => sub.subscription.unsubscribe();
   }, []);
 
-  // Load only authenticated user's own orders whenever session user changes
+  // Load only authenticated user's own orders and scoped reviews whenever session user changes
   useEffect(() => {
     if (!authReady) return;
     if (user?.id) {
@@ -434,6 +478,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } else {
       setOrders([]);
     }
+    refreshReviews();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authReady, user?.id]);
 
   // Sync client-only state to localStorage
@@ -860,59 +906,106 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     );
   };
 
-  // Reviews
-  const addReview = async (reviewData: Omit<ProductReview, 'id' | 'createdAt'>): Promise<boolean> => {
-    const clampedRating = Math.min(5, Math.max(1, Math.round(Number(reviewData.rating) || 5)));
-    const newRev: ProductReview = {
-      ...reviewData,
-      userId: user?.id,
-      userName: reviewData.userName.trim(),
-      title: reviewData.title.trim(),
-      comment: reviewData.comment.trim(),
-      rating: clampedRating,
-      id: `rev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      createdAt: new Date().toISOString().split('T')[0],
-    };
-
-    if (supabase) {
-      const { error } = await supabase.from('reviews').insert(reviewToRow(newRev));
-      if (error) {
-        console.error('Failed to save review:', error);
-        showToast('Failed to save review to database', 'error');
-        return false;
-      }
+  // Reviews (Real moderated flow backed by server APIs + Postgres RLS)
+  const addReview = async (reviewData: {
+    productId: string;
+    userName: string;
+    rating: number;
+    title: string;
+    comment: string;
+  }): Promise<{ ok: boolean; review?: ProductReview; message?: string; error?: string }> => {
+    if (!user) {
+      const error = 'Please sign in to submit a customer review.';
+      showToast(error, 'error');
+      return { ok: false, error };
     }
 
-    const nextReviews = [newRev, ...reviews];
+    const res = await apiRequest<{ review?: ProductReview; message?: string }>('/api/reviews', {
+      method: 'POST',
+      body: JSON.stringify(reviewData),
+    });
+
+    if (!res.ok || !res.data.review) {
+      const error = res.data.error || 'Failed to save review to database';
+      showToast(error, 'error');
+      return { ok: false, error };
+    }
+
+    const savedReview = res.data.review;
+    setReviews((prev) => [savedReview, ...prev]);
+    const message =
+      res.data.message || 'Thank you! Your review has been submitted and awaits admin approval.';
+    showToast(message, 'success');
+    return { ok: true, review: savedReview, message };
+  };
+
+  const moderateReview = async (
+    reviewId: string,
+    status: ReviewStatus,
+    adminNote?: string
+  ): Promise<{ ok: boolean; review?: ProductReview; error?: string }> => {
+    const res = await apiRequest<{
+      review?: ProductReview;
+      productStats?: { productId: string; rating: number; reviewCount: number };
+    }>('/api/admin/reviews', {
+      method: 'PATCH',
+      body: JSON.stringify({ reviewId, status, adminNote }),
+    });
+
+    if (!res.ok || !res.data.review) {
+      const error = res.data.error || 'Failed to update review approval status';
+      showToast(error, 'error');
+      return { ok: false, error };
+    }
+
+    const updatedReview = res.data.review;
+    const nextReviews = reviews.some((r) => r.id === reviewId)
+      ? reviews.map((r) => (r.id === reviewId ? updatedReview : r))
+      : [updatedReview, ...reviews];
+
     setReviews(nextReviews);
-    syncSingleProductRating(reviewData.productId, nextReviews);
-    showToast('Thank you for your review!', 'success');
-    return true;
+    syncSingleProductRating(updatedReview.productId, nextReviews);
+
+    const feedback =
+      status === 'approved'
+        ? 'Review approved and published'
+        : status === 'rejected'
+          ? 'Review rejected and hidden'
+          : 'Review returned to pending approval';
+    showToast(feedback, status === 'approved' ? 'success' : 'info');
+    return { ok: true, review: updatedReview };
   };
 
   const deleteReview = async (reviewId: string): Promise<boolean> => {
     const target = reviews.find((r) => r.id === reviewId);
-    if (!target) return false;
-
-    if (supabase) {
-      const { error } = await supabase.from('reviews').delete().eq('id', reviewId);
-      if (error) {
-        console.error('Failed to delete review:', error);
-        showToast('Failed to delete review from database', 'error');
-        return false;
-      }
+    const res = await apiRequest<{ deletedId?: string }>(
+      `/api/reviews?id=${encodeURIComponent(reviewId)}`,
+      { method: 'DELETE' }
+    );
+    if (!res.ok) {
+      showToast(res.data.error || 'Failed to delete review from database', 'error');
+      return false;
     }
 
     const nextReviews = reviews.filter((r) => r.id !== reviewId);
     setReviews(nextReviews);
-    syncSingleProductRating(target.productId, nextReviews);
+    if (target) {
+      syncSingleProductRating(target.productId, nextReviews);
+    }
     showToast('Review removed', 'info');
     return true;
   };
 
   const getProductReviews = (productId: string) => {
     return reviews
-      .filter((r) => r.productId === productId)
+      .filter((r) => r.productId === productId && r.status === 'approved')
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  };
+
+  const getMyProductReviews = (productId: string) => {
+    if (!user?.id) return [];
+    return reviews
+      .filter((r) => r.productId === productId && r.userId === user.id && r.status !== 'approved')
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   };
 
@@ -1175,9 +1268,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         getOrderById,
         reviews,
         catalogReady,
+        refreshReviews,
+        refreshAdminReviews,
         addReview,
+        moderateReview,
         deleteReview,
         getProductReviews,
+        getMyProductReviews,
         getProductRatingStats,
         banners,
         updateBanner,

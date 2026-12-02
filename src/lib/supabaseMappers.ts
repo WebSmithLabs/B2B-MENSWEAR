@@ -3,6 +3,7 @@ import {
   Category,
   Coupon,
   ProductReview,
+  ReviewStatus,
   Banner,
   Order,
   DeliveryProvider,
@@ -113,14 +114,24 @@ export const reviewFromRow = (row: Row): ProductReview => ({
   productId: row.product_id,
   userId: row.user_id ?? undefined,
   userName: row.user_name,
-  rating: row.rating,
+  rating: Number(row.rating),
   title: row.title ?? '',
   comment: row.comment ?? '',
-  verifiedPurchase: row.verified_purchase ?? true,
+  verifiedPurchase: row.verified_purchase ?? false,
+  status:
+    row.status === 'approved' || row.status === 'rejected' ? row.status : 'pending',
+  reviewedAt: row.reviewed_at ? String(row.reviewed_at).split('T')[0] : undefined,
+  reviewedBy: row.reviewed_by ?? undefined,
+  adminNote: row.admin_note ?? undefined,
   createdAt: row.created_at ? String(row.created_at).split('T')[0] : '',
 });
 
-export const reviewToRow = (r: Omit<ProductReview, 'id' | 'createdAt'> & { id?: string }): Row => ({
+export const reviewToRow = (
+  r: Omit<ProductReview, 'id' | 'createdAt' | 'status'> & {
+    id?: string;
+    status?: ReviewStatus;
+  }
+): Row => ({
   ...(r.id ? { id: r.id } : {}),
   product_id: r.productId,
   ...(r.userId ? { user_id: r.userId } : {}),
@@ -129,6 +140,7 @@ export const reviewToRow = (r: Omit<ProductReview, 'id' | 'createdAt'> & { id?: 
   title: r.title,
   comment: r.comment,
   verified_purchase: r.verifiedPurchase,
+  status: r.status ?? 'pending',
 });
 
 export const bannerFromRow = (row: Row): Banner => ({

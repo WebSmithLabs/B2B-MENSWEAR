@@ -9,7 +9,7 @@ import { AdminShippingManager } from '@/components/admin/AdminShippingManager';
 import { AdminStorePickupManager } from '@/components/admin/AdminStorePickupManager';
 import { AdminShipmentModal } from '@/components/admin/AdminShipmentModal';
 import { apiRequest } from '@/lib/apiClient';
-import { Product, Category, Coupon, Banner, Order } from '@/types';
+import { Product, Category, Coupon, Banner, Order, ReviewStatus } from '@/types';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { uploadImageToStorage } from '@/lib/storage';
 import {
@@ -35,6 +35,8 @@ import {
   Eye,
   EyeOff,
   CheckCircle2,
+  Clock,
+  RefreshCw,
   Lock,
   LogOut,
   Star,
@@ -64,6 +66,8 @@ export default function AdminPage() {
     addBanner,
     deleteBanner, 
     reviews,
+    moderateReview,
+    refreshAdminReviews,
     deleteReview,
     getProductRatingStats,
     sendPasswordResetEmail,
@@ -85,6 +89,9 @@ export default function AdminPage() {
   const [productSearch, setProductSearch] = useState('');
   const [productCategoryFilter, setProductCategoryFilter] = useState('all');
   const [reviewProductFilter, setReviewProductFilter] = useState('all');
+  const [reviewStatusFilter, setReviewStatusFilter] = useState<'all' | ReviewStatus>('all');
+  const [moderatingReviewId, setModeratingReviewId] = useState<string | null>(null);
+  const [isRefreshingReviews, setIsRefreshingReviews] = useState(false);
 
   // Product Modal (Add / Edit)
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
@@ -626,13 +633,32 @@ export default function AdminPage() {
       return;
     }
     loadAdminOrders();
+    refreshAdminReviews();
     fetch('/api/payments/status', { cache: 'no-store' })
       .then((r) => r.json())
       .then((d) => {
         if (d?.providers) setGatewayStatus(d.providers);
       })
       .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [adminUser]);
+
+  useEffect(() => {
+    if (adminUser && activeTab === 'reviews') {
+      refreshAdminReviews();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, adminUser]);
+
+  const handleModerateReview = async (reviewId: string, status: ReviewStatus) => {
+    if (moderatingReviewId) return;
+    setModeratingReviewId(reviewId);
+    try {
+      await moderateReview(reviewId, status);
+    } finally {
+      setModeratingReviewId(null);
+    }
+  };
 
   const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -895,6 +921,11 @@ export default function AdminPage() {
           >
             <MessageSquare className="w-4 h-4 text-brand-red" />
             <span>Reviews ({reviews.length})</span>
+            {reviews.filter((r) => r.status === 'pending').length > 0 && (
+              <span className="px-1.5 py-0.5 text-[10px] font-black bg-amber-400 text-black rounded-full">
+                {reviews.filter((r) => r.status === 'pending').length}
+              </span>
+            )}
           </button>
 
           <button
@@ -1165,6 +1196,9 @@ export default function AdminPage() {
                 <tbody className="divide-y divide-neutral-200">
                   {filteredProductsList.map((p) => {
                     const stats = getProductRatingStats(p.id);
+                    const pendingForProd = reviews.filter(
+                      (r) => r.productId === p.id && r.status === 'pending'
+                    ).length;
                     return (
                     <tr key={p.id} className="hover:bg-neutral-50 font-medium">
                       <td className="p-3 flex items-center gap-3">
@@ -1195,10 +1229,11 @@ export default function AdminPage() {
                           type="button"
                           onClick={() => {
                             setReviewProductFilter(p.id);
+                            setReviewStatusFilter(pendingForProd > 0 ? 'pending' : 'all');
                             setActiveTab('reviews');
                           }}
                           className="text-left hover:underline"
-                          title="View reviews for this garment"
+                          title="Moderate reviews for this garment"
                         >
                           {stats.reviewCount > 0 ? (
                             <span className="inline-flex items-center gap-1 font-bold text-brand-black">
@@ -1206,7 +1241,12 @@ export default function AdminPage() {
                               {stats.rating.toFixed(1)} ({stats.reviewCount})
                             </span>
                           ) : (
-                            <span className="text-[10px] text-neutral-400">No reviews (0)</span>
+                            <span className="text-[10px] text-neutral-400">No approved (0)</span>
+                          )}
+                          {pendingForProd > 0 && (
+                            <span className="block text-[10px] font-bold text-amber-700 mt-0.5">
+                              {pendingForProd} pending approval
+                            </span>
                           )}
                         </button>
                       </td>
@@ -1704,52 +1744,151 @@ export default function AdminPage() {
 
         {/* TAB 7: PER-PRODUCT REVIEWS MODERATION */}
         {activeTab === 'reviews' && (() => {
-          const filteredReviews =
+          const productScopedReviews =
             reviewProductFilter === 'all'
               ? reviews
               : reviews.filter((r) => r.productId === reviewProductFilter);
 
+          const pendingCount = productScopedReviews.filter((r) => r.status === 'pending').length;
+          const approvedCount = productScopedReviews.filter((r) => r.status === 'approved').length;
+          const rejectedCount = productScopedReviews.filter((r) => r.status === 'rejected').length;
+
+          const statusOrder: Record<ReviewStatus, number> = {
+            pending: 0,
+            approved: 1,
+            rejected: 2,
+          };
+
+          const filteredReviews = productScopedReviews
+            .filter((r) => reviewStatusFilter === 'all' || r.status === reviewStatusFilter)
+            .slice()
+            .sort((a, b) => {
+              if (reviewStatusFilter === 'all' && a.status !== b.status) {
+                return statusOrder[a.status] - statusOrder[b.status];
+              }
+              return b.createdAt.localeCompare(a.createdAt);
+            });
+
           return (
             <div className="space-y-6 animate-fade-in">
-              <div className="bg-white p-4 border border-neutral-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+              <div className="bg-white p-4 border border-neutral-200 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
                 <div>
                   <h2 className="text-sm font-black uppercase tracking-tight text-brand-black">
-                    Customer Reviews ({filteredReviews.length})
+                    Customer Reviews Moderation ({filteredReviews.length})
                   </h2>
                   <p className="text-[11px] text-neutral-500 mt-0.5">
-                    Ratings and review counts under every product stay synced automatically with these reviews.
+                    Only admin-approved reviews are published to the storefront and counted toward product ratings.
                   </p>
                 </div>
 
-                <select
-                  value={reviewProductFilter}
-                  onChange={(e) => setReviewProductFilter(e.target.value)}
-                  className="border border-neutral-300 px-3 py-2 text-xs font-bold bg-neutral-50 max-w-xs w-full sm:w-auto"
-                >
-                  <option value="all">All Products ({reviews.length})</option>
-                  {products.map((p) => {
-                    const stats = getProductRatingStats(p.id);
-                    return (
-                      <option key={p.id} value={p.id}>
-                        {p.name} ({stats.reviewCount})
-                      </option>
-                    );
-                  })}
-                </select>
+                <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+                  <select
+                    value={reviewProductFilter}
+                    onChange={(e) => setReviewProductFilter(e.target.value)}
+                    className="border border-neutral-300 px-3 py-2 text-xs font-bold bg-neutral-50 flex-1 sm:flex-initial max-w-xs"
+                  >
+                    <option value="all">All Products ({reviews.length})</option>
+                    {products.map((p) => {
+                      const stats = getProductRatingStats(p.id);
+                      const totalForProd = reviews.filter((r) => r.productId === p.id).length;
+                      return (
+                        <option key={p.id} value={p.id}>
+                          {p.name} ({stats.reviewCount} live / {totalForProd} total)
+                        </option>
+                      );
+                    })}
+                  </select>
+
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setIsRefreshingReviews(true);
+                      await refreshAdminReviews();
+                      setIsRefreshingReviews(false);
+                    }}
+                    disabled={isRefreshingReviews}
+                    className="btn-outline py-2 px-3 text-xs font-bold uppercase flex items-center gap-1.5 disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingReviews ? 'animate-spin' : ''}`} />
+                    <span>Refresh</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Approval Status Filter Tabs */}
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { id: 'all' as const, label: `All (${productScopedReviews.length})` },
+                  { id: 'pending' as const, label: `Pending Approval (${pendingCount})` },
+                  { id: 'approved' as const, label: `Approved (${approvedCount})` },
+                  { id: 'rejected' as const, label: `Rejected (${rejectedCount})` },
+                ].map((tab) => {
+                  const active = reviewStatusFilter === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setReviewStatusFilter(tab.id)}
+                      className={`px-3.5 py-2 text-[11px] font-bold uppercase tracking-wider border transition-colors ${
+                        active
+                          ? 'bg-brand-black text-white border-brand-black'
+                          : tab.id === 'pending' && pendingCount > 0
+                            ? 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
+                            : 'bg-white text-neutral-600 border-neutral-200 hover:border-neutral-400'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
               </div>
 
               {filteredReviews.length === 0 ? (
                 <div className="bg-white border border-neutral-200 p-12 text-center text-xs text-neutral-500">
-                  No reviews found for this selection yet.
+                  No reviews found for this filter yet.
                 </div>
               ) : (
                 <div className="space-y-3">
                   {filteredReviews.map((rev) => {
                     const prod = products.find((p) => p.id === rev.productId);
+                    const isBusy = moderatingReviewId === rev.id;
                     return (
-                      <div key={rev.id} className="bg-white border border-neutral-200 p-4 sm:p-5 flex flex-col sm:flex-row justify-between gap-4 shadow-sm">
-                        <div className="space-y-1.5 min-w-0 flex-1">
+                      <div
+                        key={rev.id}
+                        className={`border p-4 sm:p-5 flex flex-col lg:flex-row justify-between gap-4 shadow-sm ${
+                          rev.status === 'pending'
+                            ? 'bg-amber-50/30 border-amber-300'
+                            : rev.status === 'rejected'
+                              ? 'bg-neutral-50 border-neutral-200 opacity-85'
+                              : 'bg-white border-neutral-200'
+                        }`}
+                      >
+                        <div className="space-y-2 min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-0.5 ${
+                                rev.status === 'approved'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : rev.status === 'rejected'
+                                    ? 'bg-red-100 text-red-800'
+                                    : 'bg-amber-200/80 text-amber-950'
+                              }`}
+                            >
+                              {rev.status === 'approved' ? (
+                                <>
+                                  <CheckCircle2 className="w-3 h-3" /> Approved
+                                </>
+                              ) : rev.status === 'rejected' ? (
+                                <>
+                                  <X className="w-3 h-3" /> Rejected
+                                </>
+                              ) : (
+                                <>
+                                  <Clock className="w-3 h-3" /> Pending Approval
+                                </>
+                              )}
+                            </span>
+
                             <div className="flex text-amber-500">
                               {[...Array(5)].map((_, i) => (
                                 <Star
@@ -1766,12 +1905,18 @@ export default function AdminPage() {
                             )}
                           </div>
 
-                          <p className="text-xs text-neutral-600 leading-relaxed">{rev.comment}</p>
+                          <p className="text-xs text-neutral-700 leading-relaxed">{rev.comment}</p>
 
                           <div className="text-[11px] text-neutral-500 flex flex-wrap items-center gap-2 pt-1">
                             <span className="font-semibold text-neutral-800">{rev.userName}</span>
                             <span>•</span>
-                            <span>{rev.createdAt}</span>
+                            <span>Submitted {rev.createdAt}</span>
+                            {rev.reviewedAt && (
+                              <>
+                                <span>•</span>
+                                <span>Moderated {rev.reviewedAt}</span>
+                              </>
+                            )}
                             {prod && (
                               <>
                                 <span>•</span>
@@ -1786,17 +1931,59 @@ export default function AdminPage() {
                           </div>
                         </div>
 
-                        <div className="shrink-0 flex sm:flex-col items-end justify-between">
+                        <div className="shrink-0 flex flex-wrap lg:flex-col items-center lg:items-end justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {rev.status !== 'approved' && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleModerateReview(rev.id, 'approved')}
+                                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold uppercase flex items-center gap-1 disabled:opacity-50"
+                              >
+                                {isBusy ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Check className="w-3.5 h-3.5" />
+                                )}
+                                Approve
+                              </button>
+                            )}
+
+                            {rev.status !== 'rejected' && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleModerateReview(rev.id, 'rejected')}
+                                className="px-3 py-1.5 border border-red-300 bg-white hover:bg-red-50 text-brand-red text-[11px] font-bold uppercase flex items-center gap-1 disabled:opacity-50"
+                              >
+                                <X className="w-3.5 h-3.5" /> Reject
+                              </button>
+                            )}
+
+                            {rev.status === 'approved' && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleModerateReview(rev.id, 'pending')}
+                                className="px-2.5 py-1.5 border border-neutral-300 bg-white hover:border-black text-neutral-700 text-[11px] font-bold uppercase flex items-center gap-1 disabled:opacity-50"
+                                title="Move back to Pending Approval"
+                              >
+                                <Clock className="w-3.5 h-3.5" /> Unpublish
+                              </button>
+                            )}
+                          </div>
+
                           <button
                             type="button"
+                            disabled={isBusy}
                             onClick={() => {
-                              if (confirm('Delete this customer review?')) {
+                              if (confirm('Delete this customer review permanently?')) {
                                 deleteReview(rev.id);
                               }
                             }}
-                            className="text-xs font-bold uppercase text-neutral-400 hover:text-brand-red flex items-center gap-1"
+                            className="text-[11px] font-bold uppercase text-neutral-400 hover:text-brand-red flex items-center gap-1 disabled:opacity-50"
                           >
-                            <Trash2 className="w-4 h-4" /> Delete
+                            <Trash2 className="w-3.5 h-3.5" /> Delete
                           </button>
                         </div>
                       </div>

@@ -325,6 +325,8 @@ export interface Coupon {
   isActive: boolean;
 }
 
+export type ReviewStatus = 'pending' | 'approved' | 'rejected';
+
 export interface ProductReview {
   id: string;
   productId: string;
@@ -335,6 +337,10 @@ export interface ProductReview {
   comment: string;
   createdAt: string;
   verifiedPurchase: boolean;
+  status: ReviewStatus;
+  reviewedAt?: string;
+  reviewedBy?: string;
+  adminNote?: string;
 }
 
 export interface Banner {

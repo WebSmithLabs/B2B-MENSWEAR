@@ -23,7 +23,10 @@ import {
   MessageSquare,
   Sparkles,
   Loader2,
-  AlertCircle
+  AlertCircle,
+  Clock,
+  Lock,
+  Trash2
 } from 'lucide-react';
 
 export default function ProductDetailPage() {
@@ -42,8 +45,10 @@ export default function ProductDetailPage() {
     toggleWishlist, 
     isInWishlist, 
     getProductReviews, 
+    getMyProductReviews,
     getProductRatingStats,
     addReview, 
+    deleteReview,
     formatPrice,
     showToast 
   } = useStore();
@@ -104,11 +109,14 @@ export default function ProductDetailPage() {
 
   const isFavorited = isInWishlist(product.id);
   const productReviews = getProductReviews(product.id);
+  const myPendingReviews = getMyProductReviews(product.id);
   const ratingStats = getProductRatingStats(product.id);
   const hasPurchasedProduct = Boolean(
     user?.email &&
       orders.some(
         (o) =>
+          o.orderStatus !== 'Cancelled' &&
+          o.orderStatus !== 'Returned' &&
           o.customer?.email?.toLowerCase() === user.email.toLowerCase() &&
           o.items.some((item) => item.productId === product.id)
       )
@@ -153,21 +161,24 @@ export default function ProductDetailPage() {
   const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmittingReview) return;
+    if (!user) {
+      showToast('Please sign in to submit a customer review', 'error');
+      return;
+    }
     if (!reviewName.trim() || !reviewTitle.trim() || !reviewComment.trim()) {
       showToast('Please fill out all review fields', 'error');
       return;
     }
     setIsSubmittingReview(true);
     try {
-      const ok = await addReview({
+      const result = await addReview({
         productId: product.id,
         userName: reviewName,
         rating: reviewRating,
         title: reviewTitle,
         comment: reviewComment,
-        verifiedPurchase: hasPurchasedProduct,
       });
-      if (ok) {
+      if (result.ok) {
         setReviewName(user?.name || '');
         setReviewRating(5);
         setReviewTitle('');
@@ -584,87 +595,188 @@ export default function ProductDetailPage() {
 
           {/* Review submission form */}
           {isReviewFormOpen && (
-            <form onSubmit={handleSubmitReview} className="mb-10 p-6 bg-neutral-50 border border-neutral-300 space-y-4 max-w-2xl">
-              <h4 className="text-sm font-bold uppercase tracking-wider text-brand-black">
-                Share Your Experience with {product.name}
-              </h4>
-
-              <div>
-                <label className="text-xs font-bold uppercase tracking-wider text-brand-black block mb-1">
-                  Overall Rating
-                </label>
-                <div className="flex gap-2">
-                  {[1, 2, 3, 4, 5].map((star) => (
-                    <button
-                      type="button"
-                      key={star}
-                      onClick={() => setReviewRating(star)}
-                      className="p-1 text-amber-500"
-                    >
-                      <Star className={`w-6 h-6 ${star <= reviewRating ? 'fill-amber-500' : 'text-neutral-300'}`} />
-                    </button>
-                  ))}
+            !user ? (
+              <div className="mb-10 p-6 bg-neutral-50 border border-neutral-300 max-w-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <Lock className="w-5 h-5 text-brand-red shrink-0 mt-0.5" />
+                  <div>
+                    <h4 className="text-sm font-bold uppercase tracking-wider text-brand-black">
+                      Sign In Required to Submit a Review
+                    </h4>
+                    <p className="text-xs text-neutral-600 mt-1">
+                      Only signed-in customers can submit real reviews. Every review is verified and requires admin approval before publishing.
+                    </p>
+                  </div>
                 </div>
+                <Link
+                  href="/account"
+                  className="btn-red py-2.5 px-5 text-xs font-bold uppercase whitespace-nowrap text-center"
+                >
+                  Sign In / Register
+                </Link>
               </div>
+            ) : (
+              <form onSubmit={handleSubmitReview} className="mb-10 p-6 bg-neutral-50 border border-neutral-300 space-y-4 max-w-2xl">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-sm font-bold uppercase tracking-wider text-brand-black">
+                    Share Your Experience with {product.name}
+                  </h4>
+                  {hasPurchasedProduct && (
+                    <span className="text-[10px] font-bold uppercase px-2 py-0.5 bg-green-100 text-green-800 border border-green-200">
+                      Verified Buyer Order Matched
+                    </span>
+                  )}
+                </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="p-3 bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>
+                    All customer reviews require Admin approval in the Admin Panel before appearing publicly or counting toward ratings.
+                  </span>
+                </div>
+
                 <div>
                   <label className="text-xs font-bold uppercase tracking-wider text-brand-black block mb-1">
-                    Your Name
+                    Overall Rating
                   </label>
-                  <input
-                    type="text"
+                  <div className="flex gap-2">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        type="button"
+                        key={star}
+                        onClick={() => setReviewRating(star)}
+                        className="p-1 text-amber-500"
+                      >
+                        <Star className={`w-6 h-6 ${star <= reviewRating ? 'fill-amber-500' : 'text-neutral-300'}`} />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-xs font-bold uppercase tracking-wider text-brand-black block mb-1">
+                      Your Name
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      minLength={2}
+                      maxLength={80}
+                      value={reviewName}
+                      onChange={(e) => setReviewName(e.target.value)}
+                      placeholder="Your full name"
+                      className="w-full border border-neutral-300 p-2.5 text-xs bg-white focus:outline-none focus:border-brand-black"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold uppercase tracking-wider text-brand-black block mb-1">
+                      Review Title
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      minLength={3}
+                      maxLength={120}
+                      value={reviewTitle}
+                      onChange={(e) => setReviewTitle(e.target.value)}
+                      placeholder="Perfect fit and luxurious fabric"
+                      className="w-full border border-neutral-300 p-2.5 text-xs bg-white focus:outline-none focus:border-brand-black"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold uppercase tracking-wider text-brand-black block mb-1">
+                    Detailed Feedback
+                  </label>
+                  <textarea
                     required
-                    value={reviewName}
-                    onChange={(e) => setReviewName(e.target.value)}
-                    placeholder="Aditya Sharma"
+                    minLength={5}
+                    maxLength={2000}
+                    rows={4}
+                    value={reviewComment}
+                    onChange={(e) => setReviewComment(e.target.value)}
+                    placeholder="Describe the fabric feel, sizing, drape, and overall impressions..."
                     className="w-full border border-neutral-300 p-2.5 text-xs bg-white focus:outline-none focus:border-brand-black"
                   />
                 </div>
-                <div>
-                  <label className="text-xs font-bold uppercase tracking-wider text-brand-black block mb-1">
-                    Review Title
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={reviewTitle}
-                    onChange={(e) => setReviewTitle(e.target.value)}
-                    placeholder="Perfect fit and luxurious fabric"
-                    className="w-full border border-neutral-300 p-2.5 text-xs bg-white focus:outline-none focus:border-brand-black"
-                  />
-                </div>
-              </div>
 
-              <div>
-                <label className="text-xs font-bold uppercase tracking-wider text-brand-black block mb-1">
-                  Detailed Feedback
-                </label>
-                <textarea
-                  required
-                  rows={4}
-                  value={reviewComment}
-                  onChange={(e) => setReviewComment(e.target.value)}
-                  placeholder="Describe the fabric feel, sizing, drape, and overall impressions..."
-                  className="w-full border border-neutral-300 p-2.5 text-xs bg-white focus:outline-none focus:border-brand-black"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={isSubmittingReview}
-                className="btn-red py-2.5 px-6 text-xs disabled:opacity-50"
-              >
-                {isSubmittingReview ? 'Submitting...' : 'Submit Customer Review'}
-              </button>
-            </form>
+                <button
+                  type="submit"
+                  disabled={isSubmittingReview}
+                  className="btn-red py-2.5 px-6 text-xs disabled:opacity-50"
+                >
+                  {isSubmittingReview ? 'Submitting...' : 'Submit Review for Approval'}
+                </button>
+              </form>
+            )
           )}
 
-          {/* Reviews list */}
+          {/* Customer's own pending / rejected submissions */}
+          {myPendingReviews.length > 0 && (
+            <div className="mb-8 space-y-3">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-neutral-700">
+                Your Pending / Moderated Submissions (Only Visible to You)
+              </h4>
+              {myPendingReviews.map((rev) => (
+                <div
+                  key={rev.id}
+                  className={`p-4 border ${
+                    rev.status === 'rejected'
+                      ? 'bg-red-50/60 border-red-200'
+                      : 'bg-amber-50/70 border-amber-200'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`text-[10px] font-bold uppercase px-2 py-0.5 ${
+                          rev.status === 'rejected'
+                            ? 'bg-red-100 text-red-800'
+                            : 'bg-amber-200/80 text-amber-950'
+                        }`}
+                      >
+                        {rev.status === 'rejected' ? 'Not Approved' : 'Pending Admin Approval'}
+                      </span>
+                      <div className="flex text-amber-500">
+                        {[...Array(5)].map((_, i) => (
+                          <Star
+                            key={i}
+                            className={`w-3.5 h-3.5 ${i < rev.rating ? 'fill-amber-500' : 'text-neutral-300'}`}
+                          />
+                        ))}
+                      </div>
+                      <span className="text-xs font-bold text-brand-black">{rev.title}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (confirm('Withdraw and delete your submitted review?')) {
+                          deleteReview(rev.id);
+                        }
+                      }}
+                      className="text-[11px] font-bold uppercase text-neutral-500 hover:text-brand-red flex items-center gap-1"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Withdraw
+                    </button>
+                  </div>
+                  <p className="text-xs text-neutral-700 leading-relaxed">{rev.comment}</p>
+                  {rev.adminNote && (
+                    <p className="text-[11px] text-neutral-600 mt-2 border-t border-neutral-200/70 pt-2">
+                      <strong className="uppercase">Moderator Note:</strong> {rev.adminNote}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Approved public reviews list */}
           <div className="space-y-4">
             {productReviews.length === 0 ? (
               <p className="text-xs text-neutral-500 py-4">
-                No reviews yet for {product.name}. Be the first to share your experience with this garment!
+                No approved reviews yet for {product.name}. Be the first to submit a review after signing in!
               </p>
             ) : (
               productReviews.map((rev) => (
