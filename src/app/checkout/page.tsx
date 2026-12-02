@@ -33,6 +33,7 @@ import {
 } from '@/types';
 import { formatThresholdRuleLabel, isValidIndianPincode, normalizePincode } from '@/lib/geo';
 import { apiRequest } from '@/lib/apiClient';
+import { StoreMap } from '@/components/maps/StoreMap';
 
 interface PaymentProviderStatusMap {
   razorpay: { active: boolean; message: string; missingKeys: string[]; publicConfig: { keyId?: string } };
@@ -92,7 +93,6 @@ export default function CheckoutPage() {
   const redirectedRef = useRef(false);
 
   const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || siteSettings.supportPhone || '';
-  const GOOGLE_MAPS_API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || '';
 
   // Sync user profile and default saved address once session hydrates
   useEffect(() => {
@@ -1017,12 +1017,30 @@ export default function CheckoutPage() {
                     </label>
                   )}
 
-                  {GOOGLE_MAPS_API_KEY && mapsLink && !pickupCheck && (
+                  {mapsLink && !pickupCheck && (
                     <div className="text-[11px] text-neutral-500 flex items-center gap-1.5">
                       <MapPin className="w-3.5 h-3.5 text-brand-red" />
                       <a href={mapsLink} target="_blank" rel="noopener noreferrer" className="underline hover:text-brand-black">
                         View store location on Google Maps
                       </a>
+                    </div>
+                  )}
+
+                  {pickupCheck && primaryStore.latitude != null && primaryStore.longitude != null && (
+                    <div className="space-y-1.5 pt-1">
+                      <StoreMap
+                        latitude={primaryStore.latitude}
+                        longitude={primaryStore.longitude}
+                        pickupRadiusKm={primaryStore.pickupRadiusKm || shippingSettings.pickupRadiusKm}
+                        storeName={primaryStore.storeName}
+                        addressLabel={primaryStore.address}
+                        customerLatitude={customerCoords?.latitude ?? null}
+                        customerLongitude={customerCoords?.longitude ?? null}
+                        heightClassName="h-48"
+                      />
+                      <p className="text-[10px] text-neutral-500">
+                        Red pin: Store pickup point ({primaryStore.pickupRadiusKm || shippingSettings.pickupRadiusKm} KM circle) · Green dot: Your location
+                      </p>
                     </div>
                   )}
                 </div>

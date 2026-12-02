@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useStore } from '@/context/StoreContext';
 import { formatThresholdRuleLabel } from '@/lib/geo';
+import { StoreMap } from '@/components/maps/StoreMap';
 import { 
   Phone, 
   Mail, 
@@ -40,18 +41,37 @@ export default function ContactPage() {
   const [subject, setSubject] = useState('Product Inquiries');
   const [message, setMessage] = useState('');
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // FAQ accordion state
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name || !email || !message) {
+    if (isSubmitting) return;
+    if (!name.trim() || !email.trim() || !message.trim()) {
       showToast('Please fill out all required fields', 'error');
       return;
     }
-    setIsSubmitted(true);
-    showToast('Your message has been sent to our concierge team', 'success');
+    setIsSubmitting(true);
+    try {
+      const res = await fetch('/api/contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, email, phone, subject, message }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data?.error || 'Failed to send inquiry', 'error');
+        return;
+      }
+      setIsSubmitted(true);
+      showToast('Your inquiry has been emailed to our team', 'success');
+    } catch {
+      showToast('Network error while sending inquiry', 'error');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const enabledCouriersText =
@@ -257,10 +277,11 @@ export default function ContactPage() {
 
                 <button
                   type="submit"
-                  className="w-full btn-red py-3.5 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2"
+                  disabled={isSubmitting}
+                  className="w-full btn-red py-3.5 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 disabled:opacity-50"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>Transmit Inquiry to Concierge</span>
+                  <span>{isSubmitting ? 'Sending Inquiry...' : 'Transmit Inquiry to Concierge'}</span>
                 </button>
               </form>
             )}
@@ -270,55 +291,65 @@ export default function ContactPage() {
           <div className="lg:col-span-5 space-y-6">
             {/* Configurable Store Map & Location Card */}
             <div className="bg-neutral-100 border border-neutral-300 overflow-hidden">
-              <div className="relative aspect-video w-full bg-neutral-900 flex flex-col items-center justify-center text-center p-6">
-                {GOOGLE_MAPS_API_KEY && primaryStore.latitude != null && primaryStore.longitude != null ? (
-                  <iframe
-                    title={`${primaryStore.storeName} Location`}
-                    src={`https://www.google.com/maps/embed/v1/place?key=${encodeURIComponent(GOOGLE_MAPS_API_KEY)}&q=${primaryStore.latitude},${primaryStore.longitude}`}
-                    width="100%"
-                    height="100%"
-                    style={{ border: 0 }}
-                    allowFullScreen={false}
-                    loading="lazy"
-                    className="absolute inset-0 w-full h-full"
+              {primaryStore.latitude != null && primaryStore.longitude != null ? (
+                GOOGLE_MAPS_API_KEY ? (
+                  <div className="relative aspect-video w-full bg-neutral-900">
+                    <iframe
+                      title={`${primaryStore.storeName} Location`}
+                      src={`https://www.google.com/maps/embed/v1/place?key=${encodeURIComponent(GOOGLE_MAPS_API_KEY)}&q=${primaryStore.latitude},${primaryStore.longitude}`}
+                      width="100%"
+                      height="100%"
+                      style={{ border: 0 }}
+                      allowFullScreen={false}
+                      loading="lazy"
+                      className="absolute inset-0 w-full h-full"
+                    />
+                  </div>
+                ) : (
+                  <StoreMap
+                    latitude={primaryStore.latitude}
+                    longitude={primaryStore.longitude}
+                    pickupRadiusKm={primaryStore.isActive ? primaryStore.pickupRadiusKm : undefined}
+                    storeName={primaryStore.storeName || siteSettings.legalBusinessName}
+                    addressLabel={displayAddress}
+                    heightClassName="h-64"
                   />
-                ) : primaryStore.latitude != null && primaryStore.longitude != null ? (
-                  <div className="space-y-3 text-white">
+                )
+              ) : (
+                <div className="relative aspect-video w-full bg-neutral-900 flex flex-col items-center justify-center text-center p-6">
+                  <div className="space-y-2 text-neutral-400">
                     <MapPin className="w-8 h-8 text-brand-red mx-auto" />
-                    <p className="text-xs text-neutral-300 font-mono">
-                      Coordinates: {primaryStore.latitude}, {primaryStore.longitude}
+                    <p className="text-xs font-semibold text-white">Store Location Pin Pending</p>
+                    <p className="text-[11px] text-neutral-400">
+                      Set your store pin on the map inside Admin &gt; Store Pickup &amp; Info to display the live storefront map here.
                     </p>
+                  </div>
+                </div>
+              )}
+
+              <div className="p-5 bg-white text-xs space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    <MapPin className="w-4 h-4 text-brand-red shrink-0 mt-0.5" />
+                    <div>
+                      <h5 className="font-bold uppercase text-brand-black">
+                        {primaryStore.storeName || siteSettings.legalBusinessName}
+                      </h5>
+                      <p className="text-neutral-600 mt-0.5">
+                        {displayAddress || 'Physical store address configurable in Admin > Store Pickup & Info'}
+                      </p>
+                    </div>
+                  </div>
+                  {primaryStore.latitude != null && primaryStore.longitude != null && (
                     <a
                       href={`https://www.google.com/maps/search/?api=1&query=${primaryStore.latitude},${primaryStore.longitude}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="btn-red py-2 px-4 text-xs font-bold uppercase inline-flex items-center gap-1.5"
+                      className="text-[11px] font-bold uppercase text-brand-red hover:underline flex items-center gap-1 shrink-0"
                     >
-                      Open in Google Maps <ExternalLink className="w-3.5 h-3.5" />
+                      Directions <ExternalLink className="w-3 h-3" />
                     </a>
-                  </div>
-                ) : (
-                  <div className="space-y-2 text-neutral-400">
-                    <MapPin className="w-8 h-8 text-brand-red mx-auto" />
-                    <p className="text-xs font-semibold text-white">Store Map Coordinates Pending</p>
-                    <p className="text-[11px] text-neutral-400">
-                      Set store latitude, longitude, and optional NEXT_PUBLIC_GOOGLE_MAPS_API_KEY in Admin &gt; Store Pickup &amp; Info.
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              <div className="p-5 bg-white text-xs space-y-3">
-                <div className="flex items-start gap-2.5">
-                  <MapPin className="w-4 h-4 text-brand-red shrink-0 mt-0.5" />
-                  <div>
-                    <h5 className="font-bold uppercase text-brand-black">
-                      {primaryStore.storeName || siteSettings.legalBusinessName}
-                    </h5>
-                    <p className="text-neutral-600 mt-0.5">
-                      {displayAddress || 'Physical store address configurable in Admin > Store Pickup & Info'}
-                    </p>
-                  </div>
+                  )}
                 </div>
 
                 <div className="flex items-start gap-2.5 pt-2 border-t border-neutral-100">

@@ -7,6 +7,7 @@ import {
 } from '@/lib/server/supabaseAdmin';
 import { extractBearerToken } from '@/lib/server/auth';
 import { orderFromRow } from '@/lib/supabaseMappers';
+import { sendOrderLifecycleEmails } from '@/lib/server/emailService';
 import { OrderStatus } from '@/types';
 
 export const dynamic = 'force-dynamic';
@@ -100,7 +101,10 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
 
-    return NextResponse.json({ order: orderFromRow(updated) });
+    const updatedOrder = orderFromRow(updated);
+    await sendOrderLifecycleEmails(updatedOrder, 'status_updated').catch(() => {});
+
+    return NextResponse.json({ order: updatedOrder });
   } catch (err) {
     console.error('PATCH /api/admin/orders error:', err);
     return NextResponse.json({ error: 'Failed to update order.' }, { status: 500 });

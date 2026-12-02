@@ -19,15 +19,34 @@ import {
 } from 'lucide-react';
 
 export const Footer = () => {
-  const { shippingSettings, siteSettings, primaryStore } = useStore();
+  const { shippingSettings, siteSettings, primaryStore, showToast } = useStore();
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [subscribed, setSubscribed] = useState(false);
+  const [isSubscribing, setIsSubscribing] = useState(false);
 
-  const handleSubscribe = (e: React.FormEvent) => {
+  const handleSubscribe = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newsletterEmail) return;
-    setSubscribed(true);
-    setNewsletterEmail('');
+    if (!newsletterEmail || isSubscribing) return;
+    setIsSubscribing(true);
+    try {
+      const res = await fetch('/api/newsletter', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: newsletterEmail }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data?.error || 'Could not subscribe right now', 'error');
+        return;
+      }
+      setSubscribed(true);
+      setNewsletterEmail('');
+      showToast('Subscribed! Use code B2BFIRST15 at checkout.', 'success');
+    } catch {
+      showToast('Could not connect to subscription service', 'error');
+    } finally {
+      setIsSubscribing(false);
+    }
   };
 
   const whatsappRaw = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || siteSettings.supportPhone || '').replace(/\D/g, '');
@@ -216,9 +235,10 @@ export const Footer = () => {
                 </div>
                 <button
                   type="submit"
-                  className="w-full bg-brand-red text-white text-xs font-bold uppercase tracking-wider py-2.5 hover:bg-brand-red-hover transition-colors flex items-center justify-center gap-2"
+                  disabled={isSubscribing}
+                  className="w-full bg-brand-red text-white text-xs font-bold uppercase tracking-wider py-2.5 hover:bg-brand-red-hover transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
                 >
-                  Join Club <ArrowRight className="w-3.5 h-3.5" />
+                  {isSubscribing ? 'Subscribing...' : 'Join Club'} <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </form>
             )}

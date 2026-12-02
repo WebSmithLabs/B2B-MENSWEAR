@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAdminUser } from '@/lib/server/auth';
 import { createServiceRoleClient, isSchemaMissingError } from '@/lib/server/supabaseAdmin';
 import { orderFromRow } from '@/lib/supabaseMappers';
+import { sendOrderLifecycleEmails } from '@/lib/server/emailService';
 import { OrderStatus, ShipmentStatus } from '@/types';
 
 export const dynamic = 'force-dynamic';
@@ -128,7 +129,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Shipment saved but failed to reload order.' }, { status: 500 });
     }
 
-    return NextResponse.json({ order: orderFromRow(updatedOrder) });
+    const orderObj = orderFromRow(updatedOrder);
+    await sendOrderLifecycleEmails(
+      orderObj,
+      shipmentStatus === 'Shipped' ? 'shipped' : 'status_updated'
+    ).catch(() => {});
+
+    return NextResponse.json({ order: orderObj });
   } catch (err) {
     console.error('POST /api/admin/shipments error:', err);
     return NextResponse.json({ error: 'Failed to save shipment details.' }, { status: 500 });

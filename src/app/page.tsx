@@ -87,15 +87,27 @@ export default function HomePage() {
                 </div>
               )}
 
-              <h1 className="text-4xl sm:text-6xl lg:text-7xl font-black uppercase tracking-tight text-white max-w-2xl font-display leading-[1.05] drop-shadow-md">
-                {banner.title.split('DEFINES').length > 1 ? (
-                  <>
-                    STYLE THAT <span className="text-brand-red">DEFINES</span> YOU.
-                  </>
-                ) : (
-                  banner.title
-                )}
-              </h1>
+              {idx === 0 ? (
+                <h1 className="text-4xl sm:text-6xl lg:text-7xl font-black uppercase tracking-tight text-white max-w-2xl font-display leading-[1.05] drop-shadow-md">
+                  {banner.title.split('DEFINES').length > 1 ? (
+                    <>
+                      STYLE THAT <span className="text-brand-red">DEFINES</span> YOU.
+                    </>
+                  ) : (
+                    banner.title
+                  )}
+                </h1>
+              ) : (
+                <h2 className="text-4xl sm:text-6xl lg:text-7xl font-black uppercase tracking-tight text-white max-w-2xl font-display leading-[1.05] drop-shadow-md">
+                  {banner.title.split('DEFINES').length > 1 ? (
+                    <>
+                      STYLE THAT <span className="text-brand-red">DEFINES</span> YOU.
+                    </>
+                  ) : (
+                    banner.title
+                  )}
+                </h2>
+              )}
 
               <p className="mt-4 sm:mt-5 text-sm sm:text-base lg:text-lg text-neutral-200 max-w-xl font-light leading-relaxed drop-shadow">
                 {banner.subtitle}

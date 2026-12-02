@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUser, requireAdminUser } from '@/lib/server/auth';
 import { createAnonOrUserClient, createServiceRoleClient } from '@/lib/server/supabaseAdmin';
+import { sendNewReviewAlertEmail } from '@/lib/server/emailService';
 import { reviewFromRow } from '@/lib/supabaseMappers';
 
 export const dynamic = 'force-dynamic';
@@ -87,7 +88,7 @@ export async function POST(req: NextRequest) {
     // Confirm target product exists
     const { data: productRow, error: prodErr } = await db
       .from('products')
-      .select('id')
+      .select('id, name')
       .eq('id', productId)
       .maybeSingle();
 
@@ -155,9 +156,20 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const savedReview = reviewFromRow(inserted);
+    await sendNewReviewAlertEmail({
+      productId,
+      productName: productRow.name,
+      userName,
+      rating,
+      title,
+      comment,
+      verifiedPurchase: savedReview.verifiedPurchase,
+    }).catch(() => {});
+
     return NextResponse.json(
       {
-        review: reviewFromRow(inserted),
+        review: savedReview,
         message: 'Thank you! Your review has been submitted and awaits admin approval.',
       },
       { status: 201 }

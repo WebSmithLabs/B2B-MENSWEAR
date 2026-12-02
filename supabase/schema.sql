@@ -4,6 +4,9 @@
 --   supabase/migrations/202611300001_delivery_shipping_pickup.sql
 --   supabase/migrations/202611300002_orders_shipments_payments.sql
 --   supabase/migrations/202611300003_rls_hardening.sql
+--   supabase/migrations/202612010001_categories_active_flag.sql
+--   supabase/migrations/202612020001_real_reviews_moderation.sql
+--   supabase/migrations/202612020002_contact_newsletter_and_fk_indexes.sql
 -- Apply those migrations in order after this base schema.
 -- ================================================================
 

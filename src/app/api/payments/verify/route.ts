@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/server/auth';
 import { paymentService } from '@/lib/server/payments/paymentService';
 import { GatewayProviderName } from '@/lib/server/payments/types';
+import { sendOrderLifecycleEmails } from '@/lib/server/emailService';
+import { orderFromRow } from '@/lib/supabaseMappers';
 import { createServiceRoleClient } from '@/lib/server/supabaseAdmin';
 
 export const dynamic = 'force-dynamic';
@@ -80,7 +82,7 @@ export async function POST(req: NextRequest) {
     }
 
     const nextOrderStatus = order.order_status === 'Pending Payment' ? 'Confirmed' : order.order_status;
-    await serviceClient
+    const { data: paidOrderRow } = await serviceClient
       .from('orders')
       .update({
         payment_status: 'paid',
@@ -88,7 +90,13 @@ export async function POST(req: NextRequest) {
         payment_provider: provider,
         order_status: nextOrderStatus,
       })
-      .eq('id', order.id);
+      .eq('id', order.id)
+      .select('*, shipments(*, shipment_events(*))')
+      .maybeSingle();
+
+    if (paidOrderRow) {
+      await sendOrderLifecycleEmails(orderFromRow(paidOrderRow), 'payment_confirmed').catch(() => {});
+    }
 
     return NextResponse.json(result);
   } catch (err) {

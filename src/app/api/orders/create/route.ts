@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/server/auth';
 import { paymentService } from '@/lib/server/payments/paymentService';
 import { calculateAuthoritativeOrderQuote } from '@/lib/server/shippingService';
+import { sendOrderLifecycleEmails } from '@/lib/server/emailService';
 import { createServiceRoleClient, isSchemaMissingError } from '@/lib/server/supabaseAdmin';
 import { orderFromRow } from '@/lib/supabaseMappers';
 import { DeliveryMethodCode, OrderStatus, PaymentMethod } from '@/types';
@@ -234,7 +235,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    return NextResponse.json({ order: orderFromRow(createdRow) }, { status: 201 });
+    const createdOrder = orderFromRow(createdRow);
+    await sendOrderLifecycleEmails(createdOrder, 'created').catch(() => {});
+
+    return NextResponse.json({ order: createdOrder }, { status: 201 });
   } catch (err) {
     console.error('POST /api/orders/create error:', err);
     return NextResponse.json({ error: 'Failed to create order.' }, { status: 500 });
