@@ -145,6 +145,9 @@ interface StoreContextType {
   // User & Auth (Supabase Auth)
   user: UserProfile | null;
   authReady: boolean;
+  isAdmin: boolean;
+  adminAuthReady: boolean;
+  refreshAdminSession: (accessToken?: string) => Promise<boolean>;
   isPasswordRecovery: boolean;
   clearPasswordRecovery: () => void;
   login: (email: string, password: string) => Promise<{ success: boolean; message: string }>;
@@ -266,6 +269,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [banners, setBanners] = useState<Banner[]>([]);
   const [user, setUser] = useState<UserProfile | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [adminAuthReady, setAdminAuthReady] = useState(false);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
   const [deliveryProviders, setDeliveryProviders] = useState<DeliveryProvider[]>([]);
   const [shippingSettings, setShippingSettings] = useState<ShippingSettings>(DEFAULT_STORE_SHIPPING);
@@ -470,15 +475,51 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return () => sub.subscription.unsubscribe();
   }, []);
 
-  // Load only authenticated user's own orders and scoped reviews whenever session user changes
+  const refreshAdminSession = async (accessToken?: string): Promise<boolean> => {
+    try {
+      const headers = accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined;
+      const res = await apiRequest<{ isAdmin?: boolean }>('/api/admin/session', {
+        cache: 'no-store',
+        ...(headers ? { headers } : {}),
+      });
+      const verified = Boolean(res.ok && res.data?.isAdmin);
+      setIsAdmin(verified);
+      return verified;
+    } catch {
+      setIsAdmin(false);
+      return false;
+    } finally {
+      setAdminAuthReady(true);
+    }
+  };
+
+  // Load only authenticated user's own orders, verify server admin status, and load scoped reviews
   useEffect(() => {
     if (!authReady) return;
+    let active = true;
     if (user?.id) {
+      setAdminAuthReady(false);
       refreshMyOrders();
+      apiRequest<{ isAdmin?: boolean }>('/api/admin/session', { cache: 'no-store' })
+        .then((res) => {
+          if (!active) return;
+          setIsAdmin(Boolean(res.ok && res.data?.isAdmin));
+          setAdminAuthReady(true);
+        })
+        .catch(() => {
+          if (!active) return;
+          setIsAdmin(false);
+          setAdminAuthReady(true);
+        });
     } else {
       setOrders([]);
+      setIsAdmin(false);
+      setAdminAuthReady(true);
     }
     refreshReviews();
+    return () => {
+      active = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authReady, user?.id]);
 
@@ -1170,6 +1211,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const logout = async () => {
     if (supabase) await supabase.auth.signOut();
     setUser(null);
+    setIsAdmin(false);
+    setAdminAuthReady(true);
     setIsPasswordRecovery(false);
     showToast('Logged out successfully', 'info');
   };
@@ -1282,6 +1325,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         deleteBanner,
         user,
         authReady,
+        isAdmin,
+        adminAuthReady,
+        refreshAdminSession,
         isPasswordRecovery,
         clearPasswordRecovery,
         login,

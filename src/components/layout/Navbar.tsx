@@ -22,7 +22,7 @@ import {
 
 export const Navbar = () => {
   const pathname = usePathname();
-  const { cartCount, wishlist, setIsCartOpen, setIsSearchOpen, user, shippingSettings, siteSettings, categories } = useStore();
+  const { cartCount, wishlist, setIsCartOpen, setIsSearchOpen, user, isAdmin, shippingSettings, siteSettings, categories } = useStore();
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [categoriesDropdownOpen, setCategoriesDropdownOpen] = useState(false);
@@ -98,9 +98,11 @@ export const Navbar = () => {
                 ? `${siteSettings.returnWindowDays}-Day Returns`
                 : 'Returns Policy'}
             </Link>
-            <Link href="/admin" className="text-neutral-400 hover:text-white transition-colors underline decoration-brand-red font-semibold">
-              Admin Portal
-            </Link>
+            {isAdmin && (
+              <Link href="/admin" className="text-neutral-400 hover:text-white transition-colors underline decoration-brand-red font-semibold">
+                Admin Portal
+              </Link>
+            )}
           </div>
         </div>
       </div>
@@ -286,10 +288,12 @@ export const Navbar = () => {
                   <span>Wishlist ({wishlist.length})</span>
                   <span>❤️</span>
                 </Link>
-                <Link href="/admin" className="py-2 text-brand-red font-bold flex justify-between border-t border-neutral-100 pt-3">
-                  <span>Admin Management Panel</span>
-                  <span>⚙️</span>
-                </Link>
+                {isAdmin && (
+                  <Link href="/admin" className="py-2 text-brand-red font-bold flex justify-between border-t border-neutral-100 pt-3">
+                    <span>Admin Management Panel</span>
+                    <span>⚙️</span>
+                  </Link>
+                )}
               </div>
             </div>
           </div>

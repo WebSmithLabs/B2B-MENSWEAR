@@ -46,15 +46,15 @@ export const PolicyPageLayout: React.FC<PolicyPageLayoutProps> = ({
           </p>
           <p>
             <strong>Registered Address:</strong>{' '}
-            {siteSettings.registeredAddress || 'Pending merchant configuration in Admin > Store Pickup & Info'}
+            {siteSettings.registeredAddress || '95/1, S Car St, Tenkasi, Tamil Nadu 627811'}
           </p>
           <p>
             <strong>Support Email:</strong>{' '}
-            {siteSettings.supportEmail || 'Pending merchant configuration in Admin > Store Pickup & Info'}
+            {siteSettings.supportEmail || 'Available via Contact page'}
           </p>
           <p>
             <strong>Support Phone:</strong>{' '}
-            {siteSettings.supportPhone || 'Pending merchant configuration in Admin > Store Pickup & Info'}
+            {siteSettings.supportPhone || 'Available via Contact page'}
           </p>
           {siteSettings.gstNumber && (
             <p>

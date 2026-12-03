@@ -22,7 +22,7 @@ export default function ReturnsPolicyPage() {
             </>
           ) : (
             <>
-              Return eligibility duration is configurable by the store owner in Admin &gt; Store Pickup &amp; Info. Items must remain unworn, unwashed, and retain original brand tags and packaging.
+              Return eligibility duration applies per our store return policy terms. Items must remain unworn, unwashed, and retain original brand tags and packaging.
             </>
           )}
         </p>

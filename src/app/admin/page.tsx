@@ -70,6 +70,12 @@ export default function AdminPage() {
     refreshAdminReviews,
     deleteReview,
     getProductRatingStats,
+    user,
+    authReady,
+    isAdmin,
+    adminAuthReady,
+    refreshAdminSession,
+    logout,
     sendPasswordResetEmail,
     formatPrice,
     showToast 
@@ -591,10 +597,7 @@ export default function AdminPage() {
     return true;
   });
 
-  // ---------- Admin Authentication (Supabase Auth) ----------
-  const ADMIN_EMAIL = process.env.NEXT_PUBLIC_ADMIN_EMAIL || 'b2bmenswear0001@gmail.com';
-  const [adminUser, setAdminUser] = useState<{ email: string } | null>(null);
-  const [authReady, setAuthReady] = useState(false);
+  // ---------- Server-Verified Admin Authentication (Supabase Auth + /api/admin/session) ----------
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
   const [authError, setAuthError] = useState('');
@@ -602,23 +605,7 @@ export default function AdminPage() {
   const [isAuthLoading, setIsAuthLoading] = useState(false);
   const [isSendingAdminReset, setIsSendingAdminReset] = useState(false);
 
-  useEffect(() => {
-    if (!supabase) {
-      setAuthReady(true);
-      return;
-    }
-    supabase.auth.getSession().then(({ data }) => {
-      const email = data.session?.user?.email;
-      setAdminUser(email === ADMIN_EMAIL ? { email: email as string } : null);
-      setAuthReady(true);
-    });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      const email = session?.user?.email;
-      setAdminUser(email === ADMIN_EMAIL ? { email: email as string } : null);
-    });
-    return () => sub.subscription.unsubscribe();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const adminAuthorized = Boolean(authReady && adminAuthReady && user && isAdmin);
 
   const loadAdminOrders = async () => {
     const res = await apiRequest<{ orders: Order[] }>('/api/admin/orders');
@@ -628,8 +615,9 @@ export default function AdminPage() {
   };
 
   useEffect(() => {
-    if (!adminUser) {
+    if (!adminAuthorized) {
       setAdminOrders([]);
+      setGatewayStatus(null);
       return;
     }
     loadAdminOrders();
@@ -641,14 +629,14 @@ export default function AdminPage() {
       })
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [adminUser]);
+  }, [adminAuthorized]);
 
   useEffect(() => {
-    if (adminUser && activeTab === 'reviews') {
+    if (adminAuthorized && activeTab === 'reviews') {
       refreshAdminReviews();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, adminUser]);
+  }, [activeTab, adminAuthorized]);
 
   const handleModerateReview = async (reviewId: string, status: ReviewStatus) => {
     if (moderatingReviewId) return;
@@ -663,43 +651,51 @@ export default function AdminPage() {
   const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!supabase) {
-      setAuthError('Supabase is not configured for this site.');
+      setAuthError('Authentication is not configured for this site.');
       return;
     }
     setIsAuthLoading(true);
     setAuthError('');
+    setAuthInfo('');
     const { data, error } = await supabase.auth.signInWithPassword({
       email: authEmail.trim(),
       password: authPassword,
     });
-    setIsAuthLoading(false);
     if (error) {
-      setAuthError(error.message);
+      setIsAuthLoading(false);
+      setAuthError('Invalid credentials or access not authorized.');
       return;
     }
-    if (data.user?.email !== ADMIN_EMAIL) {
+    const verified = await refreshAdminSession(data.session?.access_token);
+    if (!verified) {
       await supabase.auth.signOut();
-      setAuthError('This account is not authorized for admin access.');
+      setIsAuthLoading(false);
+      setAuthError('This account is not authorized for portal access.');
       return;
     }
-    setAdminUser({ email: data.user.email });
+    setIsAuthLoading(false);
   };
 
   const handleAdminLogout = async () => {
-    if (supabase) await supabase.auth.signOut();
-    setAdminUser(null);
+    await logout();
+    setAdminOrders([]);
   };
 
   const handleAdminResetPassword = async () => {
-    const targetEmail = (authEmail || ADMIN_EMAIL).trim();
-    if (!targetEmail || isSendingAdminReset) return;
+    const targetEmail = authEmail.trim();
+    if (!targetEmail) {
+      setAuthInfo('');
+      setAuthError('Enter your registered email address first.');
+      return;
+    }
+    if (isSendingAdminReset) return;
     setIsSendingAdminReset(true);
     setAuthError('');
     setAuthInfo('');
     try {
       const res = await sendPasswordResetEmail(targetEmail);
       if (res.success) {
-        setAuthInfo(`Password reset link sent to ${targetEmail}.`);
+        setAuthInfo('If an authorized account matches that email, a password reset link has been sent.');
       } else {
         setAuthError(res.message);
       }
@@ -709,7 +705,7 @@ export default function AdminPage() {
   };
 
   // ---------- Auth gate ----------
-  if (!authReady) {
+  if (!authReady || (user && !adminAuthReady)) {
     return (
       <div className="min-h-screen bg-neutral-100 flex items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-brand-red" />
@@ -717,7 +713,37 @@ export default function AdminPage() {
     );
   }
 
-  if (!adminUser) {
+  // Signed-in non-admin customers see nothing admin-related at all
+  if (user && !isAdmin) {
+    return (
+      <div className="min-h-screen bg-neutral-100 flex items-center justify-center p-4">
+        <div className="bg-white w-full max-w-md p-8 sm:p-10 border border-neutral-300 shadow-lg text-center space-y-4">
+          <div className="w-12 h-12 bg-neutral-100 text-neutral-700 rounded-full flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-6 h-6" />
+          </div>
+          <h1 className="text-xl font-black uppercase tracking-tight text-brand-black">
+            Page Unavailable
+          </h1>
+          <p className="text-xs text-neutral-600 leading-relaxed">
+            This page is unavailable for your current account.
+          </p>
+          <div className="pt-2 flex flex-col sm:flex-row gap-2 justify-center">
+            <Link href="/" className="btn-red py-2.5 px-5 text-xs font-bold uppercase tracking-wider">
+              Return to Store
+            </Link>
+            <Link
+              href="/account"
+              className="border border-neutral-300 py-2.5 px-5 text-xs font-bold uppercase tracking-wider text-brand-black hover:bg-neutral-50"
+            >
+              My Account
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
     return (
       <div className="min-h-screen bg-neutral-100 flex items-center justify-center p-4">
         <div className="bg-white w-full max-w-md p-8 sm:p-10 border border-neutral-300 shadow-xl">
@@ -726,25 +752,25 @@ export default function AdminPage() {
               <Lock className="w-6 h-6 text-brand-red" />
             </div>
             <span className="text-[10px] font-bold uppercase tracking-[0.25em] text-brand-red block mb-1">
-              RESTRICTED ACCESS
+              RESTRICTED PORTAL
             </span>
             <h1 className="text-2xl font-black uppercase tracking-tight text-brand-black">
-              Admin Sign In
+              Authorized Sign In
             </h1>
             <p className="text-xs text-neutral-500 mt-2">
-              Enter your administrator credentials to manage the store.
+              Sign in with an authorized account email and password to continue.
             </p>
           </div>
 
           <form onSubmit={handleAdminLogin} className="space-y-4 text-xs">
             <div>
-              <label className="font-bold uppercase text-brand-black block mb-1">Admin Email</label>
+              <label className="font-bold uppercase text-brand-black block mb-1">Account Email</label>
               <input
                 type="email"
                 required
                 value={authEmail}
                 onChange={(e) => setAuthEmail(e.target.value)}
-                placeholder="admin@example.com"
+                placeholder="you@domain.com"
                 className="w-full border p-2.5 bg-neutral-50 focus:border-brand-black"
               />
             </div>
@@ -788,9 +814,15 @@ export default function AdminPage() {
               className="w-full btn-red py-3.5 text-center font-bold uppercase tracking-wider disabled:opacity-50 flex items-center justify-center gap-2"
             >
               {isAuthLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Lock className="w-4 h-4" />}
-              {isAuthLoading ? 'Verifying...' : 'Access Control Panel'}
+              {isAuthLoading ? 'Verifying...' : 'Sign In'}
             </button>
           </form>
+
+          <div className="mt-6 pt-4 border-t border-neutral-200 text-center">
+            <Link href="/" className="text-[11px] font-bold uppercase tracking-wider text-neutral-500 hover:text-brand-black">
+              &larr; Return to Storefront
+            </Link>
+          </div>
         </div>
       </div>
     );
@@ -811,7 +843,7 @@ export default function AdminPage() {
           </div>
 
           <div className="flex items-center gap-4 text-xs font-semibold">
-            <span className="text-neutral-500 hidden sm:inline">{adminUser.email}</span>
+            <span className="text-neutral-500 hidden sm:inline">{user.email}</span>
             <button
               onClick={handleAdminLogout}
               className="text-neutral-400 hover:text-white flex items-center gap-1 transition-colors"

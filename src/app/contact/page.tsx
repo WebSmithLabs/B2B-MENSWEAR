@@ -133,14 +133,14 @@ export default function ContactPage() {
             <Phone className="w-6 h-6 text-brand-red mb-3" />
             <h4 className="text-xs font-bold uppercase tracking-wider text-brand-black mb-1">Direct Phone</h4>
             <p className="text-xs text-neutral-600 mb-2">
-              {siteSettings.supportHours || primaryStore.openingHours || 'Store hours configurable in Admin'}
+              {siteSettings.supportHours || primaryStore.openingHours || 'Mon – Sat, 9:30 AM – 9:00 PM'}
             </p>
             {displayPhone ? (
               <a href={`tel:${displayPhone.replace(/\s+/g, '')}`} className="text-xs font-bold text-brand-black hover:text-brand-red transition-colors">
                 {displayPhone}
               </a>
             ) : (
-              <span className="text-xs text-neutral-500">Configurable in Admin &gt; Store Pickup &amp; Info</span>
+              <span className="text-xs text-neutral-500">Contact number updating soon</span>
             )}
           </div>
 
@@ -153,7 +153,7 @@ export default function ContactPage() {
                 {displayEmail}
               </a>
             ) : (
-              <span className="text-xs text-neutral-500">Configurable in Admin &gt; Store Pickup &amp; Info</span>
+              <span className="text-xs text-neutral-500">Support email updating soon</span>
             )}
           </div>
 
@@ -171,7 +171,7 @@ export default function ContactPage() {
                 Chat on WhatsApp &rarr;
               </a>
             ) : (
-              <span className="text-xs text-neutral-500">Configure NEXT_PUBLIC_WHATSAPP_NUMBER or support phone</span>
+              <span className="text-xs text-neutral-500">WhatsApp support updating soon</span>
             )}
           </div>
 
@@ -179,7 +179,7 @@ export default function ContactPage() {
             <MapPin className="w-6 h-6 text-brand-red mb-3" />
             <h4 className="text-xs font-bold uppercase tracking-wider text-brand-black mb-1">Store Location</h4>
             <p className="text-xs text-neutral-600 leading-relaxed">
-              {displayAddress || 'Configure physical store address in Admin > Store Pickup & Info'}
+              {displayAddress || '95/1, S Car St, Tenkasi, Tamil Nadu 627811'}
             </p>
           </div>
         </div>
@@ -319,9 +319,9 @@ export default function ContactPage() {
                 <div className="relative aspect-video w-full bg-neutral-900 flex flex-col items-center justify-center text-center p-6">
                   <div className="space-y-2 text-neutral-400">
                     <MapPin className="w-8 h-8 text-brand-red mx-auto" />
-                    <p className="text-xs font-semibold text-white">Store Location Pin Pending</p>
+                    <p className="text-xs font-semibold text-white">Store Location Map</p>
                     <p className="text-[11px] text-neutral-400">
-                      Set your store pin on the map inside Admin &gt; Store Pickup &amp; Info to display the live storefront map here.
+                      95/1, S Car St, Tenkasi, Tamil Nadu 627811 — Live interactive map loading or updating soon.
                     </p>
                   </div>
                 </div>
@@ -336,7 +336,7 @@ export default function ContactPage() {
                         {primaryStore.storeName || siteSettings.legalBusinessName}
                       </h5>
                       <p className="text-neutral-600 mt-0.5">
-                        {displayAddress || 'Physical store address configurable in Admin > Store Pickup & Info'}
+                        {displayAddress || '95/1, S Car St, Tenkasi, Tamil Nadu 627811'}
                       </p>
                     </div>
                   </div>
@@ -357,7 +357,7 @@ export default function ContactPage() {
                   <div>
                     <h5 className="font-bold uppercase text-brand-black">Store &amp; Pickup Hours</h5>
                     <p className="text-neutral-600 mt-0.5">
-                      {primaryStore.openingHours || siteSettings.supportHours || 'Opening hours configurable in Admin'}
+                      {primaryStore.openingHours || siteSettings.supportHours || 'Mon – Sat, 9:30 AM – 9:00 PM'}
                     </p>
                   </div>
                 </div>

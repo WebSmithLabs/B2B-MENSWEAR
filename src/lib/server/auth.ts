@@ -56,28 +56,44 @@ export async function requireAdminUser(req: NextRequest): Promise<{
     .toLowerCase();
 
   const userEmail = (user.email || '').trim().toLowerCase();
+  const isEmailConfirmed = Boolean(user.email_confirmed_at || user.confirmed_at);
+  if (!userEmail || !isEmailConfirmed) {
+    return { ok: false, status: 403, error: 'Verified administrator email is required' };
+  }
+
   const serviceClient = createServiceRoleClient();
 
   if (serviceClient) {
-    const { data: adminRow, error: adminErr } = await serviceClient
+    const byIdRes = await serviceClient
       .from('admin_users')
       .select('id, user_id, email, is_active')
-      .or(`user_id.eq.${user.id},email.eq.${userEmail}`)
+      .eq('user_id', user.id)
       .maybeSingle();
 
-    if (!adminErr && adminRow) {
+    const adminRow =
+      !byIdRes.error && byIdRes.data
+        ? byIdRes.data
+        : (
+            await serviceClient
+              .from('admin_users')
+              .select('id, user_id, email, is_active')
+              .eq('email', userEmail)
+              .maybeSingle()
+          ).data;
+
+    if (adminRow) {
       if (!adminRow.is_active) {
         return { ok: false, status: 403, error: 'Admin account is deactivated' };
       }
       // Link user_id automatically on first verified admin request if still null
-      if (!adminRow.user_id && adminRow.email === userEmail) {
+      if (!adminRow.user_id && (adminRow.email || '').trim().toLowerCase() === userEmail) {
         await serviceClient.from('admin_users').update({ user_id: user.id }).eq('id', adminRow.id);
       }
       return { ok: true, user, status: 200 };
     }
   }
 
-  if (configuredAdminEmail && userEmail === configuredAdminEmail && Boolean(user.email_confirmed_at || user.confirmed_at)) {
+  if (configuredAdminEmail && userEmail === configuredAdminEmail) {
     return { ok: true, user, status: 200 };
   }
 

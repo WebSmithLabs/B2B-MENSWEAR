@@ -2,8 +2,8 @@ import type { ReactNode } from 'react';
 import { buildPageMetadata } from '@/lib/seo';
 
 export const metadata = buildPageMetadata({
-  title: 'Admin Portal',
-  description: 'B2B MENSWEAR Admin Control Panel.',
+  title: 'Authorized Portal',
+  description: 'Restricted account access.',
   path: '/admin',
   noIndex: true,
 });

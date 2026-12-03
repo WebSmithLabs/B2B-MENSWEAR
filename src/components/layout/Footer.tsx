@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 
 export const Footer = () => {
-  const { shippingSettings, siteSettings, primaryStore, showToast } = useStore();
+  const { shippingSettings, siteSettings, primaryStore, showToast, isAdmin } = useStore();
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [subscribed, setSubscribed] = useState(false);
   const [isSubscribing, setIsSubscribing] = useState(false);
@@ -137,7 +137,7 @@ export const Footer = () => {
                     {displayPhone}
                   </a>
                 ) : (
-                  <span className="text-neutral-500">Phone configurable in Admin &gt; Store Pickup &amp; Info</span>
+                  <span className="text-neutral-500">Phone details updating soon</span>
                 )}
               </p>
               <p className="flex items-center gap-2">
@@ -147,7 +147,7 @@ export const Footer = () => {
                     {displayEmail}
                   </a>
                 ) : (
-                  <span className="text-neutral-500">Support email configurable in Admin</span>
+                  <span className="text-neutral-500">Support email updating soon</span>
                 )}
               </p>
               {whatsappRaw && (
@@ -165,7 +165,7 @@ export const Footer = () => {
               )}
               <p className="flex items-start gap-2 pt-1 text-neutral-400">
                 <MapPin className="w-4 h-4 text-brand-red shrink-0 mt-0.5" />
-                <span>{displayAddress || 'Store address configurable in Admin > Store Pickup & Info'}</span>
+                <span>{displayAddress || '95/1, S Car St, Tenkasi, Tamil Nadu 627811'}</span>
               </p>
             </div>
           </div>
@@ -201,7 +201,9 @@ export const Footer = () => {
               <li><Link href="/faq" className="hover:text-brand-red transition-colors">Frequently Asked Questions</Link></li>
               <li><Link href="/contact" className="hover:text-brand-red transition-colors">Contact Us</Link></li>
               <li><Link href="/about" className="hover:text-brand-red transition-colors">About Us</Link></li>
-              <li><Link href="/admin" className="text-brand-red hover:underline font-semibold">Admin Panel Portal</Link></li>
+              {isAdmin && (
+                <li><Link href="/admin" className="text-brand-red hover:underline font-semibold">Admin Panel Portal</Link></li>
+              )}
             </ul>
           </div>
 

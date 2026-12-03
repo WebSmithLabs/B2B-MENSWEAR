@@ -604,7 +604,7 @@ export default function ProductDetailPage() {
                       Sign In Required to Submit a Review
                     </h4>
                     <p className="text-xs text-neutral-600 mt-1">
-                      Only signed-in customers can submit real reviews. Every review is verified and requires admin approval before publishing.
+                      Only signed-in customers can submit real reviews. Every review is verified and undergoes moderation before publishing.
                     </p>
                   </div>
                 </div>
@@ -631,7 +631,7 @@ export default function ProductDetailPage() {
                 <div className="p-3 bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-center gap-2">
                   <Clock className="w-4 h-4 text-amber-600 shrink-0" />
                   <span>
-                    All customer reviews require Admin approval in the Admin Panel before appearing publicly or counting toward ratings.
+                    All customer reviews undergo moderation review before appearing publicly or counting toward ratings.
                   </span>
                 </div>
 
@@ -737,7 +737,7 @@ export default function ProductDetailPage() {
                             : 'bg-amber-200/80 text-amber-950'
                         }`}
                       >
-                        {rev.status === 'rejected' ? 'Not Approved' : 'Pending Admin Approval'}
+                        {rev.status === 'rejected' ? 'Not Approved' : 'Pending Approval'}
                       </span>
                       <div className="flex text-amber-500">
                         {[...Array(5)].map((_, i) => (
