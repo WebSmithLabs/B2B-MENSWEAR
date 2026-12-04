@@ -3,6 +3,13 @@ import { requireAdminUser } from '@/lib/server/auth';
 import { isValidLatitude, isValidLongitude, normalizePincode, isValidIndianPincode } from '@/lib/geo';
 import { loadShippingContext } from '@/lib/server/shippingService';
 import { createServiceRoleClient, isSchemaMissingError } from '@/lib/server/supabaseAdmin';
+import { siteSettingsFromRow } from '@/lib/supabaseMappers';
+import {
+  DEFAULT_ACCENT_COLOR,
+  DEFAULT_HERO_IMAGE_URL,
+  normalizeHexColor,
+  sanitizeCtaLink,
+} from '@/lib/theme';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,13 +20,20 @@ export async function GET(req: NextRequest) {
   }
 
   const context = await loadShippingContext({ includeAdminNotes: true });
-  return NextResponse.json({
-    settings: context.settings,
-    primaryStore: context.primaryStore,
-    siteSettings: context.siteSettings,
-    migrationRequired: context.migrationRequired,
-    serviceRoleConfigured: Boolean(createServiceRoleClient()),
-  });
+  return NextResponse.json(
+    {
+      settings: context.settings,
+      primaryStore: context.primaryStore,
+      siteSettings: context.siteSettings,
+      migrationRequired: context.migrationRequired,
+      serviceRoleConfigured: Boolean(createServiceRoleClient()),
+    },
+    {
+      headers: {
+        'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+      },
+    }
+  );
 }
 
 export async function PUT(req: NextRequest) {
@@ -134,43 +148,90 @@ export async function PUT(req: NextRequest) {
       if (error) return NextResponse.json({ error: error.message }, { status: 400 });
     }
 
+    let savedSiteSettings = null;
     if (body.siteSettings) {
+      const existing = (await loadShippingContext({ includeAdminNotes: false })).siteSettings;
       const ss = body.siteSettings;
-      const returnDays =
-        ss.returnWindowDays === '' || ss.returnWindowDays === null || ss.returnWindowDays === undefined
+      const hasReturnField = Object.prototype.hasOwnProperty.call(ss, 'returnWindowDays');
+      const hasCancelField = Object.prototype.hasOwnProperty.call(ss, 'cancellationWindowHours');
+
+      const returnDays = !hasReturnField
+        ? existing.returnWindowDays
+        : ss.returnWindowDays === '' || ss.returnWindowDays === null || ss.returnWindowDays === undefined
           ? null
           : Math.max(0, Math.floor(Number(ss.returnWindowDays)));
-      const cancelHours =
-        ss.cancellationWindowHours === '' || ss.cancellationWindowHours === null || ss.cancellationWindowHours === undefined
+      const cancelHours = !hasCancelField
+        ? existing.cancellationWindowHours
+        : ss.cancellationWindowHours === '' || ss.cancellationWindowHours === null || ss.cancellationWindowHours === undefined
           ? null
           : Math.max(0, Math.floor(Number(ss.cancellationWindowHours)));
 
-      const { error } = await serviceClient.from('site_settings').upsert(
-        {
-          singleton_key: 'default',
-          legal_business_name: String(ss.legalBusinessName || 'B2B MENSWEAR').trim(),
-          brand_name: String(ss.brandName || 'B2B MENSWEAR').trim(),
-          support_email: String(ss.supportEmail || '').trim(),
-          support_phone: String(ss.supportPhone || '').trim(),
-          support_hours: String(ss.supportHours || '').trim(),
-          registered_address: String(ss.registeredAddress || '').trim(),
-          gst_number: String(ss.gstNumber || '').trim(),
-          business_registration_number: String(ss.businessRegistrationNumber || '').trim(),
-          return_window_days: Number.isFinite(returnDays as number) ? returnDays : null,
-          cancellation_window_hours: Number.isFinite(cancelHours as number) ? cancelHours : null,
-          refund_processing_days: String(ss.refundProcessingDays || '').trim(),
-        },
-        { onConflict: 'singleton_key' }
-      );
+      const strOrExisting = (key: keyof typeof existing, fallback = '') =>
+        Object.prototype.hasOwnProperty.call(ss, key)
+          ? String(ss[key] ?? '').trim()
+          : String(existing[key] ?? fallback).trim();
+
+      const accentColor = Object.prototype.hasOwnProperty.call(ss, 'accentColor')
+        ? normalizeHexColor(ss.accentColor, existing.accentColor || DEFAULT_ACCENT_COLOR)
+        : normalizeHexColor(existing.accentColor, DEFAULT_ACCENT_COLOR);
+
+      const { data: upsertedRow, error } = await serviceClient
+        .from('site_settings')
+        .upsert(
+          {
+            singleton_key: 'default',
+            legal_business_name: strOrExisting('legalBusinessName', 'B2B MENSWEAR') || 'B2B MENSWEAR',
+            brand_name: strOrExisting('brandName', 'B2B MENSWEAR') || 'B2B MENSWEAR',
+            support_email: strOrExisting('supportEmail'),
+            support_phone: strOrExisting('supportPhone'),
+            support_hours: strOrExisting('supportHours'),
+            registered_address: strOrExisting('registeredAddress'),
+            gst_number: strOrExisting('gstNumber'),
+            business_registration_number: strOrExisting('businessRegistrationNumber'),
+            return_window_days: Number.isFinite(returnDays as number) ? returnDays : null,
+            cancellation_window_hours: Number.isFinite(cancelHours as number) ? cancelHours : null,
+            refund_processing_days: strOrExisting('refundProcessingDays'),
+            accent_color: accentColor,
+            hero_badge: strOrExisting('heroBadge'),
+            hero_title: strOrExisting('heroTitle', 'STYLE THAT DEFINES YOU.') || 'STYLE THAT DEFINES YOU.',
+            hero_highlight_word: strOrExisting('heroHighlightWord'),
+            hero_subtitle: strOrExisting('heroSubtitle'),
+            hero_primary_cta_text: strOrExisting('heroPrimaryCtaText', 'Shop Now') || 'Shop Now',
+            hero_primary_cta_link: sanitizeCtaLink(
+              strOrExisting('heroPrimaryCtaLink', '/shop'),
+              '/shop'
+            ),
+            hero_secondary_cta_text: strOrExisting('heroSecondaryCtaText'),
+            hero_secondary_cta_link: sanitizeCtaLink(
+              strOrExisting('heroSecondaryCtaLink', '/categories'),
+              '/categories'
+            ),
+            hero_image_url: sanitizeCtaLink(
+              strOrExisting('heroImageUrl', DEFAULT_HERO_IMAGE_URL),
+              DEFAULT_HERO_IMAGE_URL
+            ),
+            editorial_atelier_badge: strOrExisting('editorialAtelierBadge', 'Direct From Atelier'),
+            editorial_atelier_text: strOrExisting('editorialAtelierText'),
+            editorial_eyebrow: strOrExisting('editorialEyebrow', 'The B2B Difference'),
+            editorial_title: strOrExisting('editorialTitle', 'Precision Engineering In Every Stitch'),
+            editorial_subtitle: strOrExisting('editorialSubtitle'),
+          },
+          { onConflict: 'singleton_key' }
+        )
+        .select('*')
+        .single();
 
       if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+      if (upsertedRow) {
+        savedSiteSettings = siteSettingsFromRow(upsertedRow);
+      }
     }
 
     const refreshed = await loadShippingContext({ includeAdminNotes: true });
     return NextResponse.json({
       settings: refreshed.settings,
       primaryStore: refreshed.primaryStore,
-      siteSettings: refreshed.siteSettings,
+      siteSettings: savedSiteSettings || refreshed.siteSettings,
     });
   } catch (err) {
     console.error('PUT /api/admin/delivery/settings error:', err);

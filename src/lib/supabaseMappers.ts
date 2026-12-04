@@ -315,6 +315,29 @@ export const siteSettingsFromRow = (row: Row): SiteSettings => ({
   returnWindowDays: row.return_window_days != null ? Number(row.return_window_days) : null,
   cancellationWindowHours: row.cancellation_window_hours != null ? Number(row.cancellation_window_hours) : null,
   refundProcessingDays: row.refund_processing_days ?? '',
+  accentColor: row.accent_color ?? '#E50914',
+  heroBadge: row.hero_badge ?? 'NEW SEASON',
+  heroTitle: row.hero_title ?? 'STYLE THAT DEFINES YOU.',
+  heroHighlightWord: row.hero_highlight_word ?? 'DEFINES',
+  heroSubtitle:
+    row.hero_subtitle ??
+    'Discover precision-tailored menswear crafted from Supima cotton, Italian wool and Japanese denim.',
+  heroPrimaryCtaText: row.hero_primary_cta_text ?? 'Shop Now',
+  heroPrimaryCtaLink: row.hero_primary_cta_link ?? '/shop',
+  heroSecondaryCtaText: row.hero_secondary_cta_text ?? 'Explore Collection',
+  heroSecondaryCtaLink: row.hero_secondary_cta_link ?? '/categories',
+  heroImageUrl:
+    row.hero_image_url ??
+    'https://images.unsplash.com/photo-1489987707025-afc232f7ea0f?auto=format&fit=crop&w=1600&q=80',
+  editorialAtelierBadge: row.editorial_atelier_badge ?? 'Direct From Atelier',
+  editorialAtelierText:
+    row.editorial_atelier_text ??
+    'Eliminating traditional middleman markups so you experience bespoke-grade tailoring at fair prices.',
+  editorialEyebrow: row.editorial_eyebrow ?? 'The B2B Difference',
+  editorialTitle: row.editorial_title ?? 'Precision Engineering In Every Stitch',
+  editorialSubtitle:
+    row.editorial_subtitle ??
+    'At B2B Mens Wear, we do not follow fleeting fads. We design enduring menswear silhouettes cut with architectural precision. Every button is hand-anchored, every seam is micro-finished, and every textile is tested for lifelong durability.',
 });
 
 export const shipmentEventFromRow = (row: Row): ShipmentEvent => ({

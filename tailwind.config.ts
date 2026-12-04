@@ -11,10 +11,10 @@ const config: Config = {
       colors: {
         brand: {
           red: {
-            DEFAULT: "#E50914",
-            hover: "#C7000B",
-            light: "#FFF0F0",
-            dark: "#990000"
+            DEFAULT: "rgb(var(--brand-accent-rgb) / <alpha-value>)",
+            hover: "rgb(var(--brand-accent-hover-rgb) / <alpha-value>)",
+            light: "rgb(var(--brand-accent-light-rgb) / <alpha-value>)",
+            dark: "rgb(var(--brand-accent-dark-rgb) / <alpha-value>)"
           },
           black: {
             DEFAULT: "#111111",

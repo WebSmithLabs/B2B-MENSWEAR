@@ -182,6 +182,21 @@ export interface SiteSettings {
   returnWindowDays: number | null;
   cancellationWindowHours: number | null;
   refundProcessingDays: string;
+  accentColor: string;
+  heroBadge: string;
+  heroTitle: string;
+  heroHighlightWord: string;
+  heroSubtitle: string;
+  heroPrimaryCtaText: string;
+  heroPrimaryCtaLink: string;
+  heroSecondaryCtaText: string;
+  heroSecondaryCtaLink: string;
+  heroImageUrl: string;
+  editorialAtelierBadge: string;
+  editorialAtelierText: string;
+  editorialEyebrow: string;
+  editorialTitle: string;
+  editorialSubtitle: string;
 }
 
 export interface ShipmentEvent {

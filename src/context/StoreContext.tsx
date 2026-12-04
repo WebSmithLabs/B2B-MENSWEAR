@@ -30,7 +30,15 @@ import {
   couponFromRow, couponToRow,
   reviewFromRow,
   bannerFromRow, bannerToRow,
+  siteSettingsFromRow,
 } from '@/lib/supabaseMappers';
+import {
+  DEFAULT_ACCENT_COLOR,
+  DEFAULT_HERO_IMAGE_URL,
+  SITE_SETTINGS_BROADCAST_CHANNEL,
+  THEME_ACCENT_STORAGE_KEY,
+  applyAccentThemeToDocument,
+} from '@/lib/theme';
 
 interface Toast {
   id: string;
@@ -88,6 +96,7 @@ interface StoreContextType {
   siteSettings: SiteSettings;
   deliveryConfigReady: boolean;
   refreshDeliveryConfig: () => Promise<void>;
+  applyLocalSiteSettings: (nextSettings: SiteSettings) => void;
   refreshProducts: () => Promise<void>;
 
   // Orders
@@ -253,6 +262,24 @@ const DEFAULT_SITE_CFG: SiteSettings = {
   returnWindowDays: null,
   cancellationWindowHours: null,
   refundProcessingDays: '',
+  accentColor: DEFAULT_ACCENT_COLOR,
+  heroBadge: 'NEW SEASON',
+  heroTitle: 'STYLE THAT DEFINES YOU.',
+  heroHighlightWord: 'DEFINES',
+  heroSubtitle:
+    'Discover precision-tailored menswear crafted from Supima cotton, Italian wool and Japanese denim.',
+  heroPrimaryCtaText: 'Shop Now',
+  heroPrimaryCtaLink: '/shop',
+  heroSecondaryCtaText: 'Explore Collection',
+  heroSecondaryCtaLink: '/categories',
+  heroImageUrl: DEFAULT_HERO_IMAGE_URL,
+  editorialAtelierBadge: 'Direct From Atelier',
+  editorialAtelierText:
+    'Eliminating traditional middleman markups so you experience bespoke-grade tailoring at fair prices.',
+  editorialEyebrow: 'The B2B Difference',
+  editorialTitle: 'Precision Engineering In Every Stitch',
+  editorialSubtitle:
+    'At B2B Mens Wear, we do not follow fleeting fads. We design enduring menswear silhouettes cut with architectural precision. Every button is hand-anchored, every seam is micro-finished, and every textile is tested for lifelong durability.',
 };
 
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -298,6 +325,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setToasts((prev) => prev.filter((t) => t.id !== id));
   };
 
+  const applyLocalSiteSettings = (nextSettings: SiteSettings) => {
+    setSiteSettings(nextSettings);
+    applyAccentThemeToDocument(nextSettings.accentColor || DEFAULT_ACCENT_COLOR);
+    if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+      try {
+        const ch = new BroadcastChannel(SITE_SETTINGS_BROADCAST_CHANNEL);
+        ch.postMessage({ type: 'siteSettingsUpdated', siteSettings: nextSettings });
+        ch.close();
+      } catch {
+        // Ignore BroadcastChannel errors
+      }
+    }
+  };
+
   const refreshDeliveryConfig = async () => {
     try {
       const res = await fetch('/api/delivery/config', { cache: 'no-store' });
@@ -306,7 +347,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (Array.isArray(data.providers)) setDeliveryProviders(data.providers);
       if (data.settings) setShippingSettings(data.settings);
       if (data.primaryStore) setPrimaryStore(data.primaryStore);
-      if (data.siteSettings) setSiteSettings(data.siteSettings);
+      if (data.siteSettings) {
+        setSiteSettings(data.siteSettings);
+        applyAccentThemeToDocument(data.siteSettings.accentColor || DEFAULT_ACCENT_COLOR);
+      }
     } catch (e) {
       console.error('Failed to load delivery configuration:', e);
     } finally {
@@ -366,14 +410,78 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
-  // Load public catalog + delivery configuration on mount
+  // Keep document root CSS variables synchronized with configured site theme accent color
   useEffect(() => {
+    applyAccentThemeToDocument(siteSettings.accentColor || DEFAULT_ACCENT_COLOR);
+  }, [siteSettings.accentColor]);
+
+  // Apply fast cached accent hint on initial mount & subscribe to immediate live updates across all users
+  useEffect(() => {
+    try {
+      const hint = localStorage.getItem(THEME_ACCENT_STORAGE_KEY);
+      if (hint) applyAccentThemeToDocument(hint, false);
+    } catch {
+      // Ignore storage access errors
+    }
+
     refreshDeliveryConfig();
 
+    const handleVisibilityOrFocus = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        refreshDeliveryConfig();
+      }
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', handleVisibilityOrFocus);
+      document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    }
+
+    let bc: BroadcastChannel | null = null;
+    if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+      try {
+        bc = new BroadcastChannel(SITE_SETTINGS_BROADCAST_CHANNEL);
+        bc.onmessage = (event) => {
+          if (event?.data?.type === 'siteSettingsUpdated' && event.data.siteSettings) {
+            setSiteSettings(event.data.siteSettings);
+            applyAccentThemeToDocument(event.data.siteSettings.accentColor || DEFAULT_ACCENT_COLOR);
+          }
+        };
+      } catch {
+        bc = null;
+      }
+    }
+
     const client = supabase;
+    let realtimeChannel: ReturnType<NonNullable<typeof supabase>['channel']> | null = null;
+    if (isSupabaseConfigured() && client) {
+      realtimeChannel = client
+        .channel('public-site-settings-live')
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'site_settings' },
+          (payload) => {
+            const row = payload?.new as Record<string, any> | undefined;
+            if (row && (row.singleton_key === 'default' || row.id)) {
+              const updated = siteSettingsFromRow(row);
+              setSiteSettings(updated);
+              applyAccentThemeToDocument(updated.accentColor || DEFAULT_ACCENT_COLOR);
+            } else {
+              refreshDeliveryConfig();
+            }
+          }
+        )
+        .subscribe();
+    }
+
     if (!isSupabaseConfigured() || !client) {
       setCatalogReady(true);
-      return;
+      return () => {
+        if (typeof window !== 'undefined') {
+          window.removeEventListener('focus', handleVisibilityOrFocus);
+          document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+        }
+        bc?.close();
+      };
     }
 
     const loadRemoteData = async () => {
@@ -414,6 +522,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
 
     loadRemoteData();
+
+    return () => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', handleVisibilityOrFocus);
+        document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      }
+      bc?.close();
+      if (realtimeChannel && client) {
+        client.removeChannel(realtimeChannel);
+      }
+    };
   }, []);
 
   // Hydrate client-only state from localStorage on mount
@@ -1303,6 +1422,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         siteSettings,
         deliveryConfigReady,
         refreshDeliveryConfig,
+        applyLocalSiteSettings,
         refreshProducts,
         orders,
         refreshMyOrders,

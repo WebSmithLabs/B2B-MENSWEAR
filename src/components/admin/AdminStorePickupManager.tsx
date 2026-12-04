@@ -18,7 +18,7 @@ interface GeocodeSuggestion {
 }
 
 export const AdminStorePickupManager: React.FC = () => {
-  const { showToast, refreshDeliveryConfig } = useStore();
+  const { showToast, refreshDeliveryConfig, applyLocalSiteSettings } = useStore();
   const [store, setStore] = useState<StoreLocation | null>(null);
   const [shippingSettings, setShippingSettings] = useState<ShippingSettings | null>(null);
   const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(null);
@@ -152,6 +152,7 @@ export const AdminStorePickupManager: React.FC = () => {
         return;
       }
       setSiteSettings(res.data.siteSettings);
+      applyLocalSiteSettings(res.data.siteSettings);
       await refreshDeliveryConfig();
       showToast('Business & policy settings saved', 'success');
     } finally {

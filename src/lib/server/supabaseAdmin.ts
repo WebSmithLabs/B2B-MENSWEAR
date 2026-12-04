@@ -26,6 +26,9 @@ export function getServerSupabaseEnv(): ServerSupabaseEnvStatus {
   };
 }
 
+const noStoreFetch: typeof fetch = (input, init) =>
+  fetch(input, { ...init, cache: 'no-store' });
+
 /**
  * Creates a server-only Supabase client authenticated with SUPABASE_SECRET_KEY
  * or legacy SUPABASE_SERVICE_ROLE_KEY.
@@ -41,6 +44,9 @@ export function createServiceRoleClient(): SupabaseClient | null {
       persistSession: false,
       autoRefreshToken: false,
       detectSessionInUrl: false,
+    },
+    global: {
+      fetch: noStoreFetch,
     },
   });
 }
@@ -59,15 +65,16 @@ export function createAnonOrUserClient(accessToken?: string): SupabaseClient | n
       autoRefreshToken: false,
       detectSessionInUrl: false,
     },
-    ...(accessToken
-      ? {
-          global: {
+    global: {
+      fetch: noStoreFetch,
+      ...(accessToken
+        ? {
             headers: {
               Authorization: `Bearer ${accessToken}`,
             },
-          },
-        }
-      : {}),
+          }
+        : {}),
+    },
   });
 }
 

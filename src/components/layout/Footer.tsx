@@ -122,7 +122,7 @@ export const Footer = () => {
             <Link href="/" className="inline-block mb-4 group" aria-label="B2B MENSWEAR Home">
               <BrandLogo
                 variant="dark"
-                className="h-12 sm:h-14 w-auto transition-transform duration-200 group-hover:scale-[1.02]"
+                className="h-9 sm:h-10 w-auto transition-transform duration-200 group-hover:scale-[1.02]"
               />
             </Link>
             <p className="text-neutral-400 text-xs leading-relaxed max-w-sm mb-6">

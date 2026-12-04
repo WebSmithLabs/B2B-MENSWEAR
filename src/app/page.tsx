@@ -7,6 +7,7 @@ import { useStore } from '@/context/StoreContext';
 import { ProductCard } from '@/components/product/ProductCard';
 import { formatThresholdRuleLabel } from '@/lib/geo';
 import { Banner } from '@/types';
+import { DEFAULT_HERO_IMAGE_URL, sanitizeCtaLink } from '@/lib/theme';
 import { 
   ArrowRight, 
   Sparkles, 
@@ -19,26 +20,50 @@ import {
   SlidersHorizontal 
 } from 'lucide-react';
 
-const DEFAULT_BANNER: Banner = {
-  id: 'default-hero',
-  title: 'STYLE THAT DEFINES YOU.',
-  subtitle: 'Discover precision-tailored menswear crafted from Supima cotton, Italian wool and Japanese denim.',
-  badge: 'NEW SEASON',
-  ctaText: 'Shop Now',
-  ctaLink: '/shop',
-  image: 'https://images.unsplash.com/photo-1489987707025-afc232f7ea0f?auto=format&fit=crop&w=1600&q=80',
-  isActive: true,
-};
+function renderHighlightedHeadline(title: string, highlightWord?: string) {
+  const cleanWord = (highlightWord || '').trim();
+  if (!cleanWord) return title;
+  const escaped = cleanWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const regex = new RegExp(`(${escaped})`, 'gi');
+  const parts = title.split(regex);
+  if (parts.length <= 1) return title;
+  return (
+    <>
+      {parts.map((part, i) =>
+        part.toLowerCase() === cleanWord.toLowerCase() ? (
+          <span key={i} className="text-brand-red">
+            {part}
+          </span>
+        ) : (
+          <React.Fragment key={i}>{part}</React.Fragment>
+        )
+      )}
+    </>
+  );
+}
 
 export default function HomePage() {
   const { products, categories, banners, reviews, shippingSettings, siteSettings } = useStore();
   const [currentBannerIndex, setCurrentBannerIndex] = useState(0);
 
-  // Only active banners rotate; fall back to a default hero when none exist
+  const primaryHeroBanner: Banner = {
+    id: 'default-hero',
+    title: siteSettings.heroTitle || 'STYLE THAT DEFINES YOU.',
+    subtitle:
+      siteSettings.heroSubtitle ||
+      'Discover precision-tailored menswear crafted from Supima cotton, Italian wool and Japanese denim.',
+    badge: siteSettings.heroBadge,
+    ctaText: siteSettings.heroPrimaryCtaText || 'Shop Now',
+    ctaLink: sanitizeCtaLink(siteSettings.heroPrimaryCtaLink, '/shop'),
+    image: sanitizeCtaLink(siteSettings.heroImageUrl, DEFAULT_HERO_IMAGE_URL),
+    isActive: true,
+  };
+
+  // Only active banners rotate; fall back to the live Supabase-synced primary hero when none exist
   const displayBanners =
     banners.length > 0 ? banners.filter((b) => b.isActive) : [];
   const heroSlides =
-    displayBanners.length > 0 ? displayBanners : [DEFAULT_BANNER];
+    displayBanners.length > 0 ? displayBanners : [primaryHeroBanner];
 
   // Auto rotate banners every 7 seconds
   useEffect(() => {
@@ -81,7 +106,7 @@ export default function HomePage() {
             {/* Hero Content */}
             <div className="relative z-20 h-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col justify-center items-start text-white">
               {banner.badge && (
-                <div className="inline-flex items-center gap-2 bg-brand-red text-white text-[10px] sm:text-xs font-bold uppercase tracking-[0.25em] px-3.5 py-1 mb-4 shadow-sm animate-fade-in">
+                <div className="inline-flex items-center gap-2 bg-brand-red text-[var(--brand-on-accent,#ffffff)] text-[10px] sm:text-xs font-bold uppercase tracking-[0.25em] px-3.5 py-1 mb-4 shadow-sm animate-fade-in">
                   <Sparkles className="w-3.5 h-3.5" />
                   {banner.badge}
                 </div>
@@ -89,23 +114,11 @@ export default function HomePage() {
 
               {idx === 0 ? (
                 <h1 className="text-4xl sm:text-6xl lg:text-7xl font-black uppercase tracking-tight text-white max-w-2xl font-display leading-[1.05] drop-shadow-md">
-                  {banner.title.split('DEFINES').length > 1 ? (
-                    <>
-                      STYLE THAT <span className="text-brand-red">DEFINES</span> YOU.
-                    </>
-                  ) : (
-                    banner.title
-                  )}
+                  {renderHighlightedHeadline(banner.title, siteSettings.heroHighlightWord)}
                 </h1>
               ) : (
                 <h2 className="text-4xl sm:text-6xl lg:text-7xl font-black uppercase tracking-tight text-white max-w-2xl font-display leading-[1.05] drop-shadow-md">
-                  {banner.title.split('DEFINES').length > 1 ? (
-                    <>
-                      STYLE THAT <span className="text-brand-red">DEFINES</span> YOU.
-                    </>
-                  ) : (
-                    banner.title
-                  )}
+                  {renderHighlightedHeadline(banner.title, siteSettings.heroHighlightWord)}
                 </h2>
               )}
 
@@ -115,17 +128,19 @@ export default function HomePage() {
 
               <div className="mt-8 flex flex-wrap gap-4">
                 <Link
-                  href="/shop"
+                  href={sanitizeCtaLink(banner.ctaLink, '/shop')}
                   className="btn-red py-3.5 px-8 text-xs sm:text-sm tracking-widest font-bold shadow-lg"
                 >
-                  Shop Now &rarr;
+                  {banner.ctaText || 'Shop Now'} &rarr;
                 </Link>
-                <Link
-                  href="/categories"
-                  className="bg-white/10 hover:bg-white text-white hover:text-brand-black backdrop-blur-sm border border-white/30 py-3.5 px-8 text-xs sm:text-sm tracking-widest font-bold uppercase transition-all duration-200"
-                >
-                  Explore Collection
-                </Link>
+                {siteSettings.heroSecondaryCtaText && (
+                  <Link
+                    href={sanitizeCtaLink(siteSettings.heroSecondaryCtaLink, '/categories')}
+                    className="bg-white/10 hover:bg-white text-white hover:text-brand-black backdrop-blur-sm border border-white/30 py-3.5 px-8 text-xs sm:text-sm tracking-widest font-bold uppercase transition-all duration-200"
+                  >
+                    {siteSettings.heroSecondaryCtaText}
+                  </Link>
+                )}
               </div>
             </div>
           </div>
@@ -326,10 +341,11 @@ export default function HomePage() {
               <div className="absolute inset-0 bg-black/30" />
               <div className="absolute bottom-6 left-6 right-6 p-4 bg-black/80 backdrop-blur-sm border border-neutral-700">
                 <span className="text-[10px] font-bold uppercase tracking-widest text-brand-red block mb-0.5">
-                  Direct From Atelier
+                  {siteSettings.editorialAtelierBadge || 'Direct From Atelier'}
                 </span>
                 <p className="text-xs text-neutral-300">
-                  Eliminating traditional middleman markups so you experience bespoke-grade tailoring at fair prices.
+                  {siteSettings.editorialAtelierText ||
+                    'Eliminating traditional middleman markups so you experience bespoke-grade tailoring at fair prices.'}
                 </p>
               </div>
             </div>
@@ -337,15 +353,16 @@ export default function HomePage() {
             <div className="space-y-6">
               <div>
                 <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-brand-red block mb-2">
-                  The B2B Difference
+                  {siteSettings.editorialEyebrow || 'The B2B Difference'}
                 </span>
                 <h2 className="text-3xl sm:text-4xl font-black uppercase tracking-tight text-white font-display">
-                  Precision Engineering In Every Stitch
+                  {siteSettings.editorialTitle || 'Precision Engineering In Every Stitch'}
                 </h2>
               </div>
 
               <p className="text-neutral-300 text-sm leading-relaxed font-light">
-                At B2B Mens Wear, we do not follow fleeting fads. We design enduring menswear silhouettes cut with architectural precision. Every button is hand-anchored, every seam is micro-finished, and every textile is tested for lifelong durability.
+                {siteSettings.editorialSubtitle ||
+                  'At B2B Mens Wear, we do not follow fleeting fads. We design enduring menswear silhouettes cut with architectural precision. Every button is hand-anchored, every seam is micro-finished, and every textile is tested for lifelong durability.'}
               </p>
 
               <div className="grid grid-cols-2 gap-6 pt-2">

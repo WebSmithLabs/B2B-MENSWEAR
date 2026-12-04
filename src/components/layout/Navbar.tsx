@@ -113,18 +113,18 @@ export const Navbar = () => {
           isScrolled ? 'shadow-md border-b border-neutral-200 py-3' : 'py-4 border-b border-neutral-100'
         }`}
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto px-3 sm:px-5 xl:px-8">
           <div className="flex items-center justify-between gap-2">
             {/* Brand Logo */}
             <Link href="/" className="flex items-center group shrink-0" aria-label="B2B MENSWEAR Home">
               <BrandLogo
-                variant="badge"
-                className="h-10 sm:h-12 w-auto shrink-0 transition-transform duration-200 group-hover:scale-[1.03]"
+                variant="light"
+                className="h-[25px] sm:h-7 xl:h-8 w-auto shrink-0 transition-transform duration-200 group-hover:scale-[1.02]"
               />
             </Link>
 
             {/* Desktop Navigation Links */}
-            <nav className="hidden lg:flex items-center space-x-7">
+            <nav className="hidden lg:flex items-center space-x-2.5 xl:space-x-5">
               {navLinks.map((link) => {
                 const isActive = pathname === link.href;
 
@@ -138,7 +138,7 @@ export const Navbar = () => {
                     >
                       <Link
                         href={link.href}
-                        className={`text-xs uppercase tracking-widest font-semibold flex items-center gap-1 py-2 transition-colors ${
+                        className={`text-[11px] xl:text-xs uppercase tracking-wider font-semibold whitespace-nowrap flex items-center gap-1 py-2 transition-colors ${
                           isActive ? 'text-brand-red' : 'text-brand-black hover:text-brand-red'
                         }`}
                       >
@@ -181,7 +181,7 @@ export const Navbar = () => {
                   <Link
                     key={link.label}
                     href={link.href}
-                    className={`text-xs uppercase tracking-widest font-semibold py-2 transition-colors relative ${
+                    className={`text-[11px] xl:text-xs uppercase tracking-wider font-semibold whitespace-nowrap py-2 transition-colors relative ${
                       isActive ? 'text-brand-red' : 'text-brand-black hover:text-brand-red'
                     }`}
                   >
@@ -195,11 +195,11 @@ export const Navbar = () => {
             </nav>
 
             {/* Right Action Icons & Menu Button */}
-            <div className="flex items-center space-x-1 sm:space-x-3 md:space-x-4 shrink-0">
+            <div className="flex items-center space-x-0.5 sm:space-x-1.5 xl:space-x-2 shrink-0">
               {/* Search button */}
               <button
                 onClick={() => setIsSearchOpen(true)}
-                className="min-h-11 min-w-11 p-2 text-brand-black hover:text-brand-red transition-colors relative"
+                className="flex items-center justify-center min-h-10 min-w-9 sm:min-h-11 sm:min-w-11 p-1.5 sm:p-2 text-brand-black hover:text-brand-red transition-colors relative"
                 aria-label="Search clothing"
                 title="Search"
               >
@@ -224,7 +224,7 @@ export const Navbar = () => {
               {/* Account Link */}
               <Link
                 href="/account"
-                className="min-h-11 min-w-11 p-2 text-brand-black hover:text-brand-red transition-colors relative"
+                className="flex items-center justify-center min-h-10 min-w-9 sm:min-h-11 sm:min-w-11 p-1.5 sm:p-2 text-brand-black hover:text-brand-red transition-colors relative"
                 aria-label="My Account"
                 title={user ? `Signed in as ${user.name}` : 'Login / Register'}
               >
@@ -237,7 +237,7 @@ export const Navbar = () => {
               {/* Cart Drawer Trigger */}
               <button
                 onClick={() => setIsCartOpen(true)}
-                className="min-h-11 min-w-11 flex items-center gap-2 bg-brand-black text-white hover:bg-brand-red transition-colors px-3 sm:px-4 py-2 text-xs font-bold uppercase tracking-wider group"
+                className="min-h-10 min-w-9 sm:min-h-11 sm:min-w-11 flex items-center justify-center gap-2 bg-brand-black text-white hover:bg-brand-red transition-colors px-2.5 sm:px-4 py-2 text-xs font-bold uppercase tracking-wider group"
                 aria-label="Shopping Cart"
               >
                 <div className="relative">
@@ -254,7 +254,7 @@ export const Navbar = () => {
               {/* Mobile Menu Trigger (Right Side) */}
               <button
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                className="lg:hidden min-h-11 min-w-11 p-2 text-brand-black hover:text-brand-red transition-colors focus:outline-none"
+                className="lg:hidden flex items-center justify-center min-h-10 min-w-9 p-1.5 text-brand-black hover:text-brand-red transition-colors focus:outline-none"
                 aria-label="Toggle navigation menu"
               >
                 {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}

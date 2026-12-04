@@ -118,6 +118,25 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   returnWindowDays: null,
   cancellationWindowHours: null,
   refundProcessingDays: '',
+  accentColor: '#E50914',
+  heroBadge: 'NEW SEASON',
+  heroTitle: 'STYLE THAT DEFINES YOU.',
+  heroHighlightWord: 'DEFINES',
+  heroSubtitle:
+    'Discover precision-tailored menswear crafted from Supima cotton, Italian wool and Japanese denim.',
+  heroPrimaryCtaText: 'Shop Now',
+  heroPrimaryCtaLink: '/shop',
+  heroSecondaryCtaText: 'Explore Collection',
+  heroSecondaryCtaLink: '/categories',
+  heroImageUrl:
+    'https://images.unsplash.com/photo-1489987707025-afc232f7ea0f?auto=format&fit=crop&w=1600&q=80',
+  editorialAtelierBadge: 'Direct From Atelier',
+  editorialAtelierText:
+    'Eliminating traditional middleman markups so you experience bespoke-grade tailoring at fair prices.',
+  editorialEyebrow: 'The B2B Difference',
+  editorialTitle: 'Precision Engineering In Every Stitch',
+  editorialSubtitle:
+    'At B2B Mens Wear, we do not follow fleeting fads. We design enduring menswear silhouettes cut with architectural precision. Every button is hand-anchored, every seam is micro-finished, and every textile is tested for lifelong durability.',
 };
 
 export function getReadClient(): SupabaseClient | null {

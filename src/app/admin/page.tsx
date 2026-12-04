@@ -7,6 +7,7 @@ import { useStore } from '@/context/StoreContext';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { AdminShippingManager } from '@/components/admin/AdminShippingManager';
 import { AdminStorePickupManager } from '@/components/admin/AdminStorePickupManager';
+import { AdminThemeHeroManager } from '@/components/admin/AdminThemeHeroManager';
 import { AdminShipmentModal } from '@/components/admin/AdminShipmentModal';
 import { apiRequest } from '@/lib/apiClient';
 import { Product, Category, Coupon, Banner, Order, ReviewStatus } from '@/types';
@@ -44,7 +45,8 @@ import {
   Truck,
   MapPin,
   CreditCard,
-  Images
+  Images,
+  Palette
 } from 'lucide-react';
 
 export default function AdminPage() {
@@ -82,7 +84,7 @@ export default function AdminPage() {
   } = useStore();
 
   const [activeTab, setActiveTab] = useState<
-    'analytics' | 'products' | 'orders' | 'shipping' | 'pickup' | 'categories' | 'coupons' | 'banners' | 'reviews' | 'media'
+    'analytics' | 'theme' | 'products' | 'orders' | 'shipping' | 'pickup' | 'categories' | 'coupons' | 'banners' | 'reviews' | 'media'
   >('analytics');
   const [adminOrders, setAdminOrders] = useState<Order[]>([]);
   const [selectedShipmentOrder, setSelectedShipmentOrder] = useState<Order | null>(null);
@@ -835,7 +837,7 @@ export default function AdminPage() {
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Link href="/" className="flex items-center shrink-0" aria-label="B2B MENSWEAR Home">
-              <BrandLogo variant="dark" className="h-9 sm:h-10 w-auto" />
+              <BrandLogo variant="dark" className="h-8 sm:h-9 w-auto" />
             </Link>
             <span className="bg-brand-red text-white text-[10px] font-bold uppercase tracking-widest px-2 py-0.5">
               ADMIN CONTROL PANEL
@@ -873,6 +875,16 @@ export default function AdminPage() {
           >
             <BarChart3 className="w-4 h-4 text-brand-red" />
             <span>Dashboard Analytics</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('theme')}
+            className={`px-4 py-2.5 flex items-center gap-2 transition-colors ${
+              activeTab === 'theme' ? 'bg-brand-black text-white' : 'text-neutral-600 hover:bg-neutral-100'
+            }`}
+          >
+            <Palette className="w-4 h-4 text-brand-red" />
+            <span>Theme &amp; Hero</span>
           </button>
 
           <button
@@ -1167,6 +1179,9 @@ export default function AdminPage() {
             )}
           </div>
         )}
+
+        {/* TAB: WEBSITE THEME & HERO SLOGANS */}
+        {activeTab === 'theme' && <AdminThemeHeroManager />}
 
         {/* TAB 2: PRODUCTS CRUD */}
         {activeTab === 'products' && (

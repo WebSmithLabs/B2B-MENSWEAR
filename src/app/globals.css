@@ -4,6 +4,11 @@
 
 @layer base {
   :root {
+    --brand-accent-rgb: 229 9 20;
+    --brand-accent-hover-rgb: 199 0 11;
+    --brand-accent-light-rgb: 255 240 240;
+    --brand-accent-dark-rgb: 153 0 0;
+    --brand-on-accent: #FFFFFF;
     --brand-red: #E50914;
     --brand-red-hover: #C7000B;
     --brand-black: #111111;
@@ -35,7 +40,7 @@
   border-radius: 0px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #E50914;
+  background: var(--brand-red);
 }
 
 /* Luxury animations */
@@ -61,7 +66,8 @@
 
 /* Button pulse on hover */
 .btn-red {
-  @apply bg-brand-red text-white font-semibold px-6 py-3 transition-all duration-200 hover:bg-brand-red-hover active:scale-[0.98] shadow-sm hover:shadow-md text-sm uppercase tracking-wider inline-flex items-center justify-center;
+  @apply bg-brand-red font-semibold px-6 py-3 transition-all duration-200 hover:bg-brand-red-hover active:scale-[0.98] shadow-sm hover:shadow-md text-sm uppercase tracking-wider inline-flex items-center justify-center;
+  color: var(--brand-on-accent, #ffffff);
 }
 
 .btn-black {
